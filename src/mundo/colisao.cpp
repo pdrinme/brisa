@@ -29,6 +29,8 @@ f32 Colisor::topo(f32 lx, f32 lz) const {
 
 void MundoColisao::limpar(f32 meia_largura) {
     n_ = 0;
+    base_ = 0x7fffffff;
+    n_livres_ = 0;
     descartados_ = 0;
     meia_ = meia_largura;
     relevo_ = nullptr;
@@ -54,6 +56,7 @@ void MundoColisao::montar_grade() const {
     memset(conta, 0, sizeof conta);
     int total = 0;
     for (int i = 0; i < n_; i++) {
+        if (!ativo_[i]) continue;
         int x0, z0, x1, z1;
         celulas(col_[i], &x0, &z0, &x1, &z1);
         for (int gz = z0; gz <= z1; gz++)
@@ -68,6 +71,7 @@ void MundoColisao::montar_grade() const {
     memset(conta, 0, sizeof conta);
     int perdidos = 0;
     for (int i = 0; i < n_; i++) {
+        if (!ativo_[i]) continue;
         int x0, z0, x1, z1;
         celulas(col_[i], &x0, &z0, &x1, &z1);
         for (int gz = z0; gz <= z1; gz++)
@@ -86,7 +90,13 @@ void MundoColisao::montar_grade() const {
 
 bool MundoColisao::adicionar_caixa(Vec3 pos, f32 rot, Vec3 mn, Vec3 mx) {
     if (n_ >= MAX_COLISORES) { descartados_++; return false; }
-    Colisor& c = col_[n_];
+    preencher(n_, pos, rot, mn, mx);
+    n_++;
+    return true;
+}
+
+bool MundoColisao::preencher(int i, Vec3 pos, f32 rot, Vec3 mn, Vec3 mx) {
+    Colisor& c = col_[i];
     f32 a = rot * 3.14159265f / 180.0f;
     c.origem = pos;
     c.c = cosf(a);
@@ -105,10 +115,41 @@ bool MundoColisao::adicionar_caixa(Vec3 pos, f32 rot, Vec3 mn, Vec3 mx) {
             c.wmin_x = fminf(c.wmin_x, wx); c.wmax_x = fmaxf(c.wmax_x, wx);
             c.wmin_z = fminf(c.wmin_z, wz); c.wmax_z = fmaxf(c.wmax_z, wz);
         }
-    marca_[n_] = 0;
-    n_++;
+    marca_[i] = 0;
+    ativo_[i] = 1;
     sujo_ = true;
     return true;
+}
+
+int MundoColisao::adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot, int* saida, int max) {
+    int k = 0;
+    for (int j = 0; j < m.n_colisoes() && k < max; j++) {
+        const ColisaoBMOD& b = m.colisao(j);
+        int i;
+        if (n_livres_ > 0) i = livres_[--n_livres_];
+        else if (n_ < MAX_COLISORES) i = n_++;
+        else { descartados_++; break; }
+        preencher(i, pos, rot, Vec3(b.min[0], b.min[1], b.min[2]), Vec3(b.max[0], b.max[1], b.max[2]));
+        col_[i].tipo = b.tipo;
+        col_[i].espessura = b.espessura;
+        saida[k++] = i;
+    }
+    return k;
+}
+
+void MundoColisao::remover_dinamico(int i) {
+    if (i < base_ || i >= n_ || !ativo_[i]) return;
+    ativo_[i] = 0;
+    livres_[n_livres_++] = static_cast<u16>(i);
+    sujo_ = true;
+}
+
+void MundoColisao::limpar_dinamicos() {
+    if (base_ > n_) return;
+    n_ = base_;
+    n_livres_ = 0;
+    for (int i = 0; i < n_; i++) ativo_[i] = 1;
+    sujo_ = true;
 }
 
 int MundoColisao::adicionar_modelo(const ModeloBrisa& m, Vec3 pos, f32 rot, f32 e) {
@@ -137,7 +178,7 @@ template <typename F> void MundoColisao::visitar(f32 x0, f32 z0, f32 x1, f32 z1,
         for (int gx = gx0; gx <= gx1; gx++)
             for (int k = inicio_[gz * GRADE + gx]; k < inicio_[gz * GRADE + gx + 1]; k++) {
                 int i = refs_[k];
-                if (marca_[i] == visita_) continue;
+                if (marca_[i] == visita_ || !ativo_[i]) continue;
                 marca_[i] = visita_;
                 f(i, col_[i]);
             }
@@ -185,6 +226,10 @@ bool MundoColisao::empurrar(Vec3& p, f32 altura, f32 raio, f32 passo) const {
             // Cápsula (como o personagem do Ventania): a cabeça arredondada escorrega por baixo de
             // bordas que só pegam os 20 cm de cima (ex.: o patamar da escada empilhada acima do lance 2).
             if (topo <= p.y + passo || base >= p.y + altura - 0.2f) return;
+            // Etapa 9: com o centro debaixo da caixa e a caixa acima da cintura, é um teto sobre
+            // a cabeça (um teto construído rente ao relevo): não empurra para o lado (atravessaria
+            // a parede vizinha); o salto para no teto (MundoColisao::teto).
+            if (d <= 1e-5f && base > p.y + altura * 0.55f) return;
             f32 ex, ez, pen;
             if (d > 1e-5f) {
                 ex = (lx - qx) / d;

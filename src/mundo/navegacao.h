@@ -39,6 +39,13 @@ public:
     int componente(int no) const;     // componente conexa (0 = bloqueado)
     int n_componentes() const { return n_componentes_; }
     int componente_principal() const { return maior_componente_; }
+    // Etapa 9 (construção): uma parede no térreo (tipo 0 = plano z = cz·4, 1 = plano x = cx·4)
+    // fecha ou abre a aresta entre as duas células; `porta`: passa, mas é ponto preciso.
+    // Abrir pode juntar componentes: elas ficam "sujas" até atualizar_componentes().
+    void parede(int tipo, int cx, int cy, int cz, bool existe, bool porta = false);
+    void restaurar_arestas();          // partida nova: as arestas do arquivo
+    bool componentes_sujas() const { return comp_sujas_; }
+    void atualizar_componentes() { if (comp_sujas_) { rotular_componentes(); comp_sujas_ = false; } }
 private:
     struct Andar { f32 x, y, z; i16 i, j, nivel, _; i32 viz[4]; };
     struct Ligacao { i32 a, b; f32 custo; u16 ponto, n_pontos; };
@@ -48,6 +55,9 @@ private:
     int livre_perto(int i, int j) const;
     void rotular_componentes();
     int n_componentes_ = 0, maior_componente_ = 0;
+    bool comp_sujas_ = false;
+    const u8* arestas_arquivo_ = nullptr;
+    const u8* portas_arquivo_ = nullptr;
     const i16* alt_ = nullptr;
     const u8* bloq_ = nullptr;
     const u8* arestas_ = nullptr;

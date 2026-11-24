@@ -1,0 +1,22 @@
+{
+  "_doc": "Construção do Brisa. Cópia revisada de game/data/construcao.json do Ventania (commit 7864cd7), com os mesmos valores; só o limite de peças dos jogadores começa em 300 (o Ventania usa 1.200), como pede o BRISA_GAME_DESIGN §7, e sobe conforme a medição no console. Compilado para assets/dados/construcao.bdat por tools/conversor/dados.py. Grade de 4 m alinhada ao mundo. Cada peça nasce com vida_inicial (fração) e cresce até vida_max em tempo_s; o dano reduz a vida e, em zero, a peça é destruída. Peças sem caminho até o chão desabam (em lotes de desabar_por_tick). Coleta: materiais por golpe de picareta em props (árvores, pedras) e em peças do mapa (do material da peça); bonus_destruir ao derrubar uma peça do mapa com a picareta; peças de jogadores não dão material. kit_treino: materiais iniciais no treino.",
+  "grade": 4.0,
+  "custo": 10,
+  "limite_pecas": 300,
+  "alcance": 9.0,
+  "desabar_por_tick": 40,
+  "materiais": {
+    "madeira": {"vida_max": 150, "vida_inicial": 0.15, "tempo_s": 1.0},
+    "pedra": {"vida_max": 300, "vida_inicial": 0.15, "tempo_s": 1.6},
+    "metal": {"vida_max": 500, "vida_inicial": 0.15, "tempo_s": 2.4}
+  },
+  "pecas": {
+    "parede": {"nome": "Parede", "vida": 1.0, "ladrilhos": [3, 3]},
+    "piso": {"nome": "Piso", "vida": 1.0, "ladrilhos": [2, 2]},
+    "rampa": {"nome": "Rampa", "vida": 1.0, "ladrilhos": [0, 0]},
+    "teto": {"nome": "Teto", "vida": 1.0, "ladrilhos": [0, 0]}
+  },
+  "dano_armas": 1.0,
+  "coleta": {"arvore": 7, "pedra": 6, "peca_mapa": 4, "bonus_destruir": 10},
+  "kit_treino": 300
+}

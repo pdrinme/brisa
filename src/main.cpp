@@ -167,8 +167,10 @@ int main(int argc, char** argv) {
         // Etapa 8: a ilha abre numa partida Battle Royale (o jogador + 15 bots); --treino-livre=1
     // volta ao treino da Etapa 7 (bots que reaparecem, sem Tormenta).
     if (tem_ilha && !roteiro && !argumento(argc, argv, "--sem-bots=", 0)) {
-        if (argumento(argc, argv, "--treino-livre=", 0))
+        if (argumento(argc, argv, "--treino-livre=", 0)) {
             g_ilha.ativar_bots(GrupoBots::MAX_BOTS, argumento(argc, argv, "--semente=", 1), true, true);
+            g_ilha.dar_kit_treino();  // treino: 300 de cada material (Etapa 9)
+        }
         else
             g_ilha.comecar_partida(argumento(argc, argv, "--semente=", 1), true);
     }
@@ -208,6 +210,8 @@ int main(int argc, char** argv) {
                 bruto.modo = ModoControle::ANALOGICO;
                 if (fase_bots > 0) {
                     roteiro_br.controle(g_ilha, bruto);  // a partida BR do roteiro
+                } else if (fase_bots < 0) {
+                    // medição das construções: parado
                 } else if (vista < 0 || (!caminhando && passo_vista >= PASSOS_POR_VISTA)) {
                     vista++;
                     passo_vista = 0;
@@ -287,10 +291,12 @@ int main(int argc, char** argv) {
             plataforma::log("BRISA_ILHA_OK\n");
             caminhando = false;
             passos_caminhada = 0;
-            // Etapa 8: uma partida BR jogada pelo roteiro (src/jogo/roteiro_partida.h).
-            fase_bots = 1;
-            roteiro_br.comecar(g_ilha, 1);
-            snprintf(msg, sizeof msg, "BRISA_BR_INICIO jogadores=%d semente=1 quadro=%u\n", g_ilha.partida().total(), static_cast<unsigned>(quadro));
+            // Etapa 9: medição do limite de peças. 300 peças prontas em volta do jogador
+            // (pisos, paredes, pisos de cima), desenhadas por 90 quadros.
+            fase_bots = -1;
+            int n_obras = g_ilha.construir_medida(g_ilha.obras().config().limite_pecas);
+            snprintf(msg, sizeof msg, "BRISA_OBRAS_INICIO pecas=%d limite=%d colisores=%d dinamicos=%d quadro=%u\n", n_obras,
+                     g_ilha.obras().config().limite_pecas, g_ilha.mundo().n(), g_ilha.mundo().dinamicos(), static_cast<unsigned>(quadro));
             plataforma::log(msg);
         }
         if (roteiro && fase_bots == 1 && modo == ILHA) {
@@ -361,6 +367,28 @@ int main(int argc, char** argv) {
         else { g_cena_teste.montar(g_cena, g_hud, est, e3d, info); caminho = g_cena_teste.caminho(); }
         u32 cpu = static_cast<u32>(plataforma::tempo_us() - inicio);
         plataforma::desenhar_quadro(g_cena, caminho, g_hud, e3d);
+        if (roteiro && fase_bots == -1) {
+            // Etapa 9: custo de desenhar as 300 peças (CPU do quadro e 3D), depois a partida BR.
+            static u32 n_q = 0, cpu_soma = 0, cpu_pior = 0, t3d_soma = 0, t3d_pior = 0, tris = 0;
+            n_q++;
+            cpu_soma += cpu;
+            if (cpu > cpu_pior) cpu_pior = cpu;
+            t3d_soma += e3d.tempo_3d_us;
+            if (e3d.tempo_3d_us > t3d_pior) t3d_pior = e3d.tempo_3d_us;
+            if (e3d.triangulos_enviados > tris) tris = e3d.triangulos_enviados;
+            if (n_q == 90) {
+                snprintf(msg, sizeof msg, "BRISA_OBRAS_MEDIDA pecas=%d quadros=%u cpu_medio=%u cpu_pior=%u t3d_medio=%u t3d_pior=%u tris=%u objetos=%u\n",
+                         g_ilha.obras().estado().dos_jogadores(), static_cast<unsigned>(n_q), static_cast<unsigned>(cpu_soma / n_q),
+                         static_cast<unsigned>(cpu_pior), static_cast<unsigned>(t3d_soma / n_q), static_cast<unsigned>(t3d_pior),
+                         static_cast<unsigned>(tris), static_cast<unsigned>(e3d.objetos_visiveis));
+                plataforma::log(msg);
+                // Etapa 8: uma partida BR jogada pelo roteiro (src/jogo/roteiro_partida.h).
+                fase_bots = 1;
+                roteiro_br.comecar(g_ilha, 1);
+                snprintf(msg, sizeof msg, "BRISA_BR_INICIO jogadores=%d semente=1 quadro=%u\n", g_ilha.partida().total(), static_cast<unsigned>(quadro));
+                plataforma::log(msg);
+            }
+        }
         if (medir_vista && modo == ILHA) {
             medir_vista = false;
             const EstatisticasIlha& ei = g_ilha.estatisticas();

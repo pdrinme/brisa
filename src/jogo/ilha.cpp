@@ -49,7 +49,7 @@ bool Ilha::iniciar(const Pacote& pak, Arena& arena, char* erro, int ne) {
     if (!d || !mapa_.carregar(d, tam, e, sizeof e)) { snprintf(erro, ne, "mapa: %s", d ? e : "mapa/ilha.bmap ausente"); return false; }
     if (mapa_.n_modelos() > MAX_MODELOS) { snprintf(erro, ne, "mapa com %d modelos (máximo %d)", mapa_.n_modelos(), MAX_MODELOS); return false; }
     if (mapa_.n_instancias() > MAX_INSTANCIAS) { snprintf(erro, ne, "mapa com instâncias demais"); return false; }
-    if (!bib_.iniciar(&pak, arena, mapa_.n_modelos() + Jogador::N_TRAJES * 3 + Jogador::MAX_ITENS + 8)) { snprintf(erro, ne, "sem memória para os modelos do mapa"); return false; }
+    if (!bib_.iniciar(&pak, arena, mapa_.n_modelos() + Jogador::N_TRAJES * 3 + Jogador::MAX_ITENS + 8 + 36)) { snprintf(erro, ne, "sem memória para os modelos do mapa"); return false; }
     for (int i = 0; i < mapa_.n_modelos(); i++) {
         int k = bib_.carregar(mapa_.modelo(i).nome, erro, ne);
         if (k < 0) return false;
@@ -82,8 +82,10 @@ bool Ilha::iniciar(const Pacote& pak, Arena& arena, char* erro, int ne) {
     mundo_.definir_relevo(&mapa_.relevo());
     for (int i = 0; i < mapa_.n_instancias(); i++) {
         const InstanciaMapa& k = mapa_.instancia(i);
+        col_ini_[i] = static_cast<u16>(mundo_.n());
+        col_n_[i] = 0;
         if (k.categoria == CAT_ESTRADA) continue;
-        mundo_.adicionar_modelo(bib_[bib_de_[k.modelo]], Vec3(k.x, k.y, k.z), k.rot, k.escala);
+        col_n_[i] = static_cast<u8>(mundo_.adicionar_modelo(bib_[bib_de_[k.modelo]], Vec3(k.x, k.y, k.z), k.rot, k.escala));
     }
     const int N_COSTA = 160;
     for (int k = 0; k < N_COSTA; k++) {
@@ -95,6 +97,9 @@ bool Ilha::iniciar(const Pacote& pak, Arena& arena, char* erro, int ne) {
                                Vec3(-(L + 1.5f) * 0.5f, -70.0f, -1.0f), Vec3((L + 1.5f) * 0.5f, 70.0f, 1.0f));
     }
     if (mundo_.descartados() > 0) { snprintf(erro, ne, "colisão: %d colisores ou referências descartados", mundo_.descartados()); return false; }
+    mundo_.fixar_base();  // daqui em diante, só as construções dos jogadores (Etapa 9)
+    if (!obras_.iniciar(pak, &mapa_, &mundo_, &nav_, &bib_, col_ini_, col_n_, erro, ne)) return false;
+    grupo_.obras = &obras_;
     if (!terreno_.iniciar(mapa_, arena)) { snprintf(erro, ne, "sem memória para o relevo"); return false; }
     terreno_.dist_max = dist_visao;
     TexturaBrisa tex;
@@ -137,6 +142,7 @@ void Ilha::passo(const Controle& c) {
     bool bloquear = (!atalho && !resultado_ && hc_.controlar_inventario(c, jogador_, loot_, mundo_)) || hc_.inventario_aberto() ||
                     mapa_cheio_;
     if (partida_.ativa()) controlar_partida(c);
+    controlar_construcao(c, &bloquear);
     // Com a tela de resultado aberta, o personagem não recebe o controle.
     Controle parado;
     if (resultado_) {
@@ -151,6 +157,7 @@ void Ilha::passo(const Controle& c) {
     AlvoCombate alvos[GrupoBots::MAX_LUTADORES];
     int na = bots_ativos_ ? grupo_.alvos(&jogador_.lutador(), nullptr, alvos) : 0;
     jogador_.passo(cj, mundo_, loot_, alvos, na, passos_, bloquear, ev_);
+    obras_.processar(jogador_.lutador(), ev_, passos_);
     if (bots_ativos_) {
         grupo_.processar(jogador_.lutador(), ev_, &jogador_.lutador(), loot_, passos_);
         grupo_.simular(&jogador_.lutador(), mundo_, loot_, passos_);
@@ -166,6 +173,7 @@ void Ilha::passo(const Controle& c) {
             ir_para(s.x, s.z, atan2f(s.x, s.z) / GRAUS);
         }
     }
+    obras_.passo(passos_);
     loot_.atualizar(passos_, 1.0f / 30.0f);
     hc_.registrar(ev_, jogador_);
     hc_.passo();
@@ -199,11 +207,15 @@ void Ilha::passo_sem_jogador() {
     grupo_.pensar(nullptr, mundo_, loot_, passos_);
     grupo_.simular(nullptr, mundo_, loot_, passos_);
     partida_.passo(passos_);
+    obras_.passo(passos_);
     loot_.atualizar(passos_, 1.0f / 30.0f);
 }
 
 void Ilha::comecar_partida(u32 semente, bool com_jogador, int n_bots) {
     semente_partida_ = semente;
+    obras_.reiniciar();  // as casas do mapa inteiras, sem as construções da partida anterior
+    construindo_ = false;
+    escolha_ = material_ = 0;
     ativar_bots(n_bots, semente, false, com_jogador);
     grupo_.partida = &partida_;
     Lutador* todos[PartidaBR::MAX];
@@ -306,6 +318,7 @@ void Ilha::montar_mapa(Cena3D& cena) {
             for (u32 i = s.inicio; i < s.inicio + s.n; i++) {
                 const InstanciaMapa& k = mapa_.instancia(static_cast<int>(i));
                 est_.instancias++;
+                if (k.categoria == CAT_PECA && !obras_.instancia_visivel(static_cast<int>(i))) continue;  // destruída
                 const ModeloMapa& mm = mapa_.modelo(k.modelo);
                 f32 ex = k.x - cam.x, ey = k.y - cam.y, ez = k.z - cam.z;
                 f32 dist = sqrtf(ex * ex + ey * ey + ez * ez);
@@ -347,6 +360,7 @@ void Ilha::montar(Cena3D& cena, ListaDesenho2D& l, const EstatisticasQuadro& est
     montar_mapa(cena);
     montar_bots(cena);
     montar_partida(cena);
+    montar_obras(cena);
     hc_.montar_loot(cena, loot_, bib_, jogador_, passos_ / 30.0f);
     est_.cpu_corte_us = static_cast<u32>(plataforma::tempo_us() - t0);
     l.limpar(cena.ceu);
@@ -363,7 +377,11 @@ void Ilha::montar(Cena3D& cena, ListaDesenho2D& l, const EstatisticasQuadro& est
     if (!mapa_cheio_) {
         hud_bots(l, cena.camera);
         // eliminado (assistindo ou no resultado): sem a barra de itens e a vida
-        if (jogador_.lutador().vivo || !partida_.ativa()) hc_.desenhar(l, jogador_, loot_, cena.camera);
+        if (jogador_.lutador().vivo || !partida_.ativa()) {
+            if (construindo_) hud_construcao(l, cena.camera);
+            else hc_.desenhar(l, jogador_, loot_, cena.camera);
+            if (jogador_.lutador().vivo) hud_materiais(l);
+        }
     }
     if (partida_.ativa()) hud_partida(l);
     if (bots_ativos_ && hud_) {
@@ -569,27 +587,28 @@ void Ilha::hud_partida(ListaDesenho2D& l) const {
 void Ilha::tela_resultado(ListaDesenho2D& l) const {
     ResultadoPartida r = partida_.resultado(Jogador::ID);
     l.retangulo(0, 0, 640, 448, rgb(0x101c33, 150));
-    card(l, 150, 70, 340, 300);
+    card(l, 150, 50, 340, 348);
     char t[96];
     if (r.venceu) snprintf(t, sizeof t, "VITÓRIA!");
     else snprintf(t, sizeof t, "#%d DE %d", r.colocacao, r.total);
-    fonte::desenhar_adesivo(l, 320 - fonte::largura(t, 4) * 0.5f, 88, 4, r.venceu ? AMARELO : BRANCO, TINTA, 2, 2, t);
+    fonte::desenhar_adesivo(l, 320 - fonte::largura(t, 4) * 0.5f, 66, 4, r.venceu ? AMARELO : BRANCO, TINTA, 2, 2, t);
     if (r.venceu) snprintf(t, sizeof t, "%s É O ÚLTIMO DE PÉ ENTRE %d JOGADORES", jogador_.lutador().nome, r.total);
     else if (r.vencedor[0]) snprintf(t, sizeof t, "%s · VENCEDOR: %s", jogador_.lutador().nome, r.vencedor);
     else snprintf(t, sizeof t, "%s · A PARTIDA CONTINUA", jogador_.lutador().nome);
-    fonte::desenhar(l, 320 - fonte::largura(t, 1) * 0.5f, 132, 1, BRANCO, t);
+    fonte::desenhar(l, 320 - fonte::largura(t, 1) * 0.5f, 110, 1, BRANCO, t);
     char v[24];
     struct { const char* nome; int valor; } linhas[] = {
-        {"ELIMINAÇÕES", r.eliminacoes}, {"TEMPO VIVO", -1}, {"DANO CAUSADO", r.dano}, {"BAÚS ABERTOS", r.baus}, {"CURAS USADAS", r.curas}};
-    for (int i = 0; i < 5; i++) {
-        f32 y = 160 + i * 28;
+        {"ELIMINAÇÕES", r.eliminacoes}, {"TEMPO VIVO", -1}, {"DANO CAUSADO", r.dano}, {"BAÚS ABERTOS", r.baus}, {"CURAS USADAS", r.curas},
+        {"MATERIAIS COLETADOS", r.coleta}, {"CONSTRUÇÕES", r.construcoes}};
+    for (int i = 0; i < 7; i++) {
+        f32 y = 130 + i * 26;
         l.retangulo(176, y - 4, 288, 22, rgb(0x15161c, 120));
         fonte::desenhar(l, 186, y + 1, 2, BRANCO, linhas[i].nome);
         if (linhas[i].valor < 0) snprintf(v, sizeof v, "%d:%02d", r.tempo_s / 60, r.tempo_s % 60);
         else snprintf(v, sizeof v, "%d", linhas[i].valor);
         fonte::desenhar(l, 454 - fonte::largura(v, 2), y + 1, 2, AMARELO, v);
     }
-    f32 y = 318;
+    f32 y = 320 + 46;
     bool assistir = partida_.estado() != PART_FIM;
     f32 x = assistir ? 166.0f : 320.0f - (24 + fonte::largura("JOGAR DE NOVO", 2)) * 0.5f;
     desenhar_botao(l, x, y, 18, BOTAO_XIS);
@@ -598,4 +617,171 @@ void Ilha::tela_resultado(ListaDesenho2D& l) const {
         desenhar_botao(l, 360, y, 18, BOTAO_TRIANGULO);
         fonte::desenhar_adesivo(l, 384, y + 2, 2, BRANCO, TINTA, 1, 1, "ASSISTIR");
     }
+}
+
+// ---------------- construção (Etapa 9) ----------------
+
+grade::Slot Ilha::alvo_construcao() const {
+    const Camera3P& cam = jogador_.camera();
+    return grade::alvo(escolha_, jogador_.personagem().pos, cam.yaw_rad(), cam.pitch * GRAUS);
+}
+
+// ● entra e sai do modo construção; R1/L1 trocam a peça, ■ o material, R2 constrói
+// (segurando, uma peça a cada 0,2 s). No modo construção não se atira nem troca de item.
+void Ilha::controlar_construcao(const Controle& c, bool* bloquear) {
+    Lutador& j = jogador_.lutador();
+    bool pode = j.vivo && j.p.queda == NO_CHAO_NORMAL && !resultado_ && !hc_.inventario_aberto() && !mapa_cheio_;
+    bool atalho = c.segurando(BT_L1) && c.segurando(BT_R1);
+    if (!pode) { construindo_ = false; return; }
+    if (!atalho && c.pressionou(BT_CIRCULO)) construindo_ = !construindo_;
+    if (!construindo_) return;
+    *bloquear = true;
+    if (c.pressionou(BT_R1) && !c.segurando(BT_L1)) escolha_ = (escolha_ + 1) % grade::N_ESCOLHAS;
+    if (c.pressionou(BT_L1) && !c.segurando(BT_R1)) escolha_ = (escolha_ + grade::N_ESCOLHAS - 1) % grade::N_ESCOLHAS;
+    if (c.pressionou(BT_QUADRADO)) material_ = (material_ + 1) % 3;
+    if (c.pressionou(BT_DIREITA)) { construindo_ = false; return; }  // ▶ picareta sai do modo
+    if (c.segurando(BT_R2) && (c.pressionou(BT_R2) || passos_ >= proxima_obra_)) {
+        Obras::Erro e = obras_.construir(j, material_, alvo_construcao(), passos_);
+        proxima_obra_ = passos_ + 6;
+        if (e != Obras::OK && c.pressionou(BT_R2)) { erro_obra_ = e; erro_obra_ate_ = passos_ + 45; }
+    }
+}
+
+void Ilha::dar_kit_treino() {
+    int n = obras_.config().kit_treino;
+    for (int m = 0; m < 3; m++) {
+        jogador_.lutador().comb.inv.por_material(obras_.tipo_material(m), n);
+        for (int i = 0; i < grupo_.n_bots(); i++) grupo_.bot(i).comb.inv.por_material(obras_.tipo_material(m), n);
+    }
+}
+
+void Ilha::montar_obras(Cena3D& cena) {
+    const Construcoes& e = obras_.estado();
+    Frustum fr = Frustum::de(cena.camera.vp);
+    Vec3 cam = cena.camera.posicao;
+    for (int id = obras_.n_mapa(); id < e.n(); id++) {
+        const Peca& p = e.peca(id);
+        if (!p.ativa) continue;
+        Vec3 c = grade::centro(p.tipo, p.cel), d = c - cam;
+        f32 dist = sqrtf(ponto(d, d));
+        if (dist > 160.0f || fr.esfera(c, 3.0f) == 0) continue;
+        Vec3 pos;
+        f32 yaw;
+        grade::transformacao(p.tipo, p.cel, p.rot, &pos, &yaw);
+        int lod = dist < 16.0f ? 0 : (dist < 60.0f ? 1 : 2);  // LOD1 antes das peças do mapa (45 m): até 300 juntas
+        int k = obras_.modelo(p.tipo, p.material, lod);
+        if (k < 0) continue;
+        Mat4 m = Mat4::translacao(pos) * Mat4::rotacao_y(yaw * GRAUS);
+        if (p.obra > 0) {  // subindo: a peça cresce do chão nos primeiros 0,2 s da obra
+            f32 s = fminf(1.0f, 0.35f + (1.0f - p.obra) * 4.0f);
+            m = m * Mat4::escala(s);
+        }
+        adicionar_modelo(cena, bib_[k], nullptr, m);
+    }
+}
+
+namespace {
+bool na_tela(const Camera3D& cam, Vec3 p, f32* x, f32* y) {
+    Vec4 c = transformar(cam.vp, p);
+    if (c.w < cam.perto) return false;
+    *x = 320.0f + 320.0f * c.x / c.w;
+    *y = 224.0f - 224.0f * c.y / c.w;
+    return true;
+}
+void linha3d(ListaDesenho2D& l, const Camera3D& cam, Vec3 a, Vec3 b, f32 e, Cor cor) {
+    f32 x0, y0, x1, y1;
+    if (na_tela(cam, a, &x0, &y0) && na_tela(cam, b, &x1, &y1)) desenhar_linha(l, x0, y0, x1, y1, e, cor);
+}
+// Contorno da peça no slot (prévia): arestas do retângulo/rampa/pirâmide.
+void contorno(ListaDesenho2D& l, const Camera3D& cam, grade::Slot s, Cor cor) {
+    const f32 T = grade::T;
+    Vec3 b(s.cel.x * T, s.cel.y * T, s.cel.z * T);
+    Vec3 q[4];
+    switch (s.tipo) {
+    case grade::PAREDE_X: q[0] = b; q[1] = b + Vec3(T, 0, 0); q[2] = b + Vec3(T, T, 0); q[3] = b + Vec3(0, T, 0); break;
+    case grade::PAREDE_Z: q[0] = b; q[1] = b + Vec3(0, 0, T); q[2] = b + Vec3(0, T, T); q[3] = b + Vec3(0, T, 0); break;
+    case grade::RAMPA: {
+        // sobe para a direção de rot (0 −Z, 1 −X, 2 +Z, 3 +X)
+        static const f32 B[4][4][3] = {{{0, 0, T}, {T, 0, T}, {T, T, 0}, {0, T, 0}}, {{T, 0, 0}, {T, 0, T}, {0, T, T}, {0, T, 0}},
+                                       {{0, 0, 0}, {T, 0, 0}, {T, T, T}, {0, T, T}}, {{0, 0, 0}, {0, 0, T}, {T, T, T}, {T, T, 0}}};
+        for (int k = 0; k < 4; k++) q[k] = b + Vec3(B[s.rot % 4][k][0], B[s.rot % 4][k][1], B[s.rot % 4][k][2]);
+        break;
+    }
+    default:
+        q[0] = b + Vec3(0, 0.1f, 0); q[1] = b + Vec3(T, 0.1f, 0); q[2] = b + Vec3(T, 0.1f, T); q[3] = b + Vec3(0, 0.1f, T);
+        break;
+    }
+    for (int k = 0; k < 4; k++) linha3d(l, cam, q[k], q[(k + 1) % 4], 2.5f, cor);
+    if (s.tipo == grade::TETO) {
+        Vec3 topo = b + Vec3(2, 1.6f, 2);
+        for (int k = 0; k < 4; k++) linha3d(l, cam, q[k], topo, 2.0f, cor);
+    } else {
+        linha3d(l, cam, q[0], q[2], 1.5f, cor);
+        linha3d(l, cam, q[1], q[3], 1.5f, cor);
+    }
+}
+}  // namespace
+
+// Barra de construção (build_hud.gd): as 4 peças, o material e as quantidades, a prévia.
+void Ilha::hud_construcao(ListaDesenho2D& l, const Camera3D& cam) const {
+    grade::Slot s = alvo_construcao();
+    Obras::Erro e = obras_.pode_construir(jogador_.lutador(), material_, s);
+    contorno(l, cam, s, e == Obras::OK ? rgb(0x6fd0ff, 230) : rgb(0xff6b6b, 230));
+    static const char* const NOMES[4] = {"PAREDE", "PISO", "RAMPA", "TETO"};
+    const f32 W = 76, H = 40, x0 = 320 - 2 * W - 6;
+    for (int i = 0; i < 4; i++) {
+        f32 x = x0 + i * (W + 4), y = 380;
+        bool sel = i == escolha_;
+        l.retangulo(x, y, W, H, rgb(sel ? 0x2c4a7a : 0x15161c, 210));
+        l.moldura(x, y, W, H, sel ? 3 : 1, sel ? AMARELO : TINTA);
+        fonte::desenhar(l, x + W * 0.5f - fonte::largura(NOMES[i], 1) * 0.5f, y + 16, 1, BRANCO, NOMES[i]);
+    }
+    desenhar_botao(l, x0 - 22, 392, 16, BOTAO_CIRCULO);
+    char t[64];
+    static const char* const MAT[3] = {"MADEIRA", "PEDRA", "METAL"};
+    snprintf(t, sizeof t, "%s: %d", MAT[material_], jogador_.lutador().comb.inv.materiais[obras_.tipo_material(material_)]);
+    desenhar_botao(l, 230, 354, 16, BOTAO_QUADRADO);
+    fonte::desenhar_adesivo(l, 252, 356, 2, BRANCO, TINTA, 1, 1, t);
+    if (erro_obra_ && passos_ < erro_obra_ate_) {
+        const char* m = Obras::mensagem(static_cast<Obras::Erro>(erro_obra_));
+        fonte::desenhar_adesivo(l, 320 - fonte::largura(m, 2) * 0.5f, 300, 2, rgb(0xff6b6b), TINTA, 1, 1, m);
+    }
+}
+
+// Materiais (madeira, pedra, metal) acima da barra, à direita.
+void Ilha::hud_materiais(ListaDesenho2D& l) const {
+    static const Cor CORES[3] = {rgb(0xd9a066), rgb(0xb8bcc4), rgb(0x8fd0ff)};
+    static const char* const L[3] = {"MAD", "PED", "MET"};
+    for (int m = 0; m < 3; m++) {
+        char t[16];
+        snprintf(t, sizeof t, "%s %d", L[m], jogador_.lutador().comb.inv.materiais[obras_.tipo_material(m)]);
+        f32 y = 312 + m * 14;
+        l.retangulo(548, y, 8, 8, CORES[m]);
+        fonte::desenhar_adesivo(l, 560, y, 1, BRANCO, TINTA, 1, 0, t);
+    }
+}
+
+int Ilha::construir_medida(int n) {
+    Vec3 pe = jogador_.personagem().pos;
+    int cx = static_cast<int>(floorf(pe.x / grade::T)), cz = static_cast<int>(floorf(pe.z / grade::T));
+    int cy = static_cast<int>(floorf((pe.y + 0.3f) / grade::T));
+    int feitas = 0;
+    // em anéis a partir da célula do jogador, 10 × 10 a partir de 2 células à frente (−z); três
+    // passadas: a peça que ainda não tinha apoio entra quando a vizinha já existe
+    for (int passada = 0; passada < 3 && feitas < n; passada++)
+        for (int camada = 0; camada < 4 && feitas < n; camada++)
+            for (int r = 2; r <= 11 && feitas < n; r++)
+                for (int dz = -r; dz <= r && feitas < n; dz++)
+                    for (int dx = -r; dx <= r && feitas < n; dx++) {
+                        if ((dx < 0 ? -dx : dx) != r && (dz < 0 ? -dz : dz) != r) continue;
+                        if (dx < -5 || dx > 4 || dz < -11 || dz > -2) continue;
+                        grade::Slot s;
+                        s.cel.x = cx + dx;
+                        s.cel.z = cz + dz;
+                        s.cel.y = cy + (camada >= 2 ? 1 : 0);
+                        s.tipo = camada == 1 || camada == 3 ? grade::PAREDE_X : grade::PISO;
+                        s.rot = 0;
+                        if (obras_.colocar(Jogador::ID, (dx + dz) & 1 ? 1 : 0, s, true) == Obras::OK) feitas++;
+                    }
+    return feitas;
 }

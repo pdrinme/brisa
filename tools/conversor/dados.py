@@ -196,6 +196,43 @@ def compilar_partida(d):
     return cab + fases
 
 
+MATERIAIS_CONSTRUCAO = ["madeira", "pedra", "metal"]
+PECAS_CONSTRUCAO = ["parede", "piso", "rampa", "teto"]
+
+
+def validar_construcao(d, materiais_itens):
+    erros = []
+    for c in ("grade", "custo", "limite_pecas", "alcance", "desabar_por_tick", "dano_armas", "kit_treino"):
+        if not isinstance(d.get(c), (int, float)) or d[c] <= 0:
+            erros.append(f"construção: '{c}' ausente ou não positivo")
+    if d.get("grade") != 4.0:
+        erros.append("construção: a grade do Brisa é de 4 m (mapa, navegação e colisão dependem disso)")
+    for m in MATERIAIS_CONSTRUCAO:
+        v = d.get("materiais", {}).get(m)
+        if not v or v.get("vida_max", 0) <= 0 or not (0 < v.get("vida_inicial", 0) <= 1) or v.get("tempo_s", 0) <= 0:
+            erros.append(f"construção: material '{m}' incompleto")
+        if m not in materiais_itens:
+            erros.append(f"construção: material '{m}' não existe em itens.json")
+    for p in PECAS_CONSTRUCAO:
+        if p not in d.get("pecas", {}):
+            erros.append(f"construção: peça '{p}' ausente")
+    for c in ("arvore", "pedra", "peca_mapa", "bonus_destruir"):
+        if not isinstance(d.get("coleta", {}).get(c), int) or d["coleta"][c] < 0:
+            erros.append(f"construção: coleta '{c}'")
+    if erros:
+        raise ErroDados("; ".join(erros))
+
+
+def compilar_construcao(d):
+    corpo = b"".join(struct.pack("<3f", d["materiais"][m]["vida_max"], d["materiais"][m]["vida_inicial"], d["materiais"][m]["tempo_s"])
+                     for m in MATERIAIS_CONSTRUCAO)
+    c = d["coleta"]
+    cab = b"BCON" + struct.pack("<IfIIfIfIIIII", 1, d["grade"], d["custo"], d["limite_pecas"], d["alcance"], d["desabar_por_tick"],
+                                d["dano_armas"], c["arvore"], c["pedra"], c["peca_mapa"], c["bonus_destruir"], d["kit_treino"])
+    cab += b"\0" * (64 - len(cab))
+    return cab + corpo
+
+
 def registrar_dados(cat, id_, arquivo, dados, origem, extra):
     cat["assets"] = [x for x in cat["assets"] if x["id"] != id_]
     cat["assets"].append(dict({"id": id_, "arquivo": arquivo, "tipo": "dados", "bytes": len(dados), "crc32": "%08x" % zlib.crc32(dados),
@@ -232,6 +269,15 @@ def main():
     registrar_dados(cat, "dados_bots", "assets/dados/bots.bdat", dados_b,
                     f"data/bots.json + data/nomes_jogadores.txt (cópias de ventania:game/data/@{cat.get('ventania_commit', '')})",
                     {"dificuldades": len(db["dificuldades"]), "nomes": len(nomes)})
+    # Construção (Etapa 9): data/construcao.json.
+    dc = json.load(open(os.path.join(RAIZ, "data/construcao.json"), encoding="utf-8"))
+    validar_construcao(dc, d["materiais"])
+    dados_c = compilar_construcao(dc)
+    open(os.path.join(RAIZ, "assets/dados/construcao.bdat"), "wb").write(dados_c)
+    registrar_dados(cat, "dados_construcao", "assets/dados/construcao.bdat", dados_c,
+                    f"data/construcao.json (cópia revisada de ventania:game/data/construcao.json@{cat.get('ventania_commit', '')})",
+                    {"limite_pecas": dc["limite_pecas"]})
+    print(f"construcao.bdat {len(dados_c)} bytes (limite de {dc['limite_pecas']} peças)")
     # Partida BR (Etapa 8): data/partida.json.
     dp = json.load(open(os.path.join(RAIZ, "data/partida.json"), encoding="utf-8"))
     validar_partida(dp)

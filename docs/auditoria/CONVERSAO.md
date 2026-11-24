@@ -1,6 +1,6 @@
 # Conversão Ventania → Brisa (gerado)
 
-Ventania `7864cd7`. 232 arquivos, 4392 KB no total. Tempo: 11.7 s.
+Ventania `7864cd7`. 232 arquivos, 4392 KB no total. Tempo: 10.7 s.
 
 | id | categoria | resultado |
 |---|---|---|
@@ -109,7 +109,7 @@ Ventania `7864cd7`. 232 arquivos, 4392 KB no total. Tempo: 11.7 s.
 | mapa_ilha | mapa | 1944 instâncias de 162 modelos, 266303 triângulos (sem o relevo), 52 modelos gerados, 52 LODs (LOD1 e LOD2) |
 | mapa_navegacao | mapa | 111 andares, 15 ligações (7 escadas), 11776 células bloqueadas, 0 pendentes |
 | minimapa | texturas | 256×256 PSMT8, 256 cores |
-| (tempo) | mapa | 3.6 s |
+| (tempo) | mapa | 3.5 s |
 
 | tipo | KB |
 |---|---|

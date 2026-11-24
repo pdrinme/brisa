@@ -136,7 +136,8 @@ void Combatente::disparar(const EntradaCombate& e, const Personagem& p, const Mu
     ev.n_fins = np;
     for (int k = 0; k < np; k++) {
         Vec3 fim = r.origem + dirs[k] * w.alcance;
-        f32 t_parede = m.raio(r.origem, fim).t * w.alcance;
+        ImpactoRaio ir = m.raio(r.origem, fim);
+        f32 t_parede = ir.t * w.alcance;
         int melhor = -1;
         tiro::Acerto mh;
         for (int a = 0; a < n && a < 16; a++) {
@@ -146,6 +147,8 @@ void Combatente::disparar(const EntradaCombate& e, const Personagem& p, const Mu
         if (melhor < 0) {
             ev.fins[k] = r.origem + dirs[k] * t_parede;
             ev.fim_acertou[k] = false;
+            if (ir.t < 1.0f && ir.colisor >= 0 && ev.n_mundo < tiro::MAX_PROJETEIS)
+                ev.mundo[ev.n_mundo++] = {ir.colisor, tiro::dano_projetil(*b_, s.item, s.raridade, false), ev.fins[k]};
             continue;
         }
         Vec3 pt = r.origem + dirs[k] * mh.t;
@@ -178,6 +181,7 @@ void Combatente::golpe(const EntradaCombate& e, const Personagem& p, const Mundo
     if (mundo.t < 1.0f) {  // acertou o cenário (Etapa 9: dano nas construções e coleta)
         ev.golpe_mundo = true;
         ev.golpe_pos = r.origem + r.dir * t_mundo;
+        ev.golpe_colisor = mundo.colisor;
     }
 }
 

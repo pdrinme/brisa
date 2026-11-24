@@ -238,6 +238,8 @@ ResultadoPartida PartidaBR::resultado(u16 id) const {
     r.dano = l->stats.dano;
     r.baus = l->stats.baus;
     r.curas = l->stats.curas;
+    r.coleta = l->stats.coleta;
+    r.construcoes = l->stats.construcoes;
     r.venceu = vencedor_ == id;
     return r;
 }

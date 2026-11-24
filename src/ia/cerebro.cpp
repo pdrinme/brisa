@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "jogo/obras.h"
 #include "jogo/partida_br.h"
 #include "plataforma/plataforma.h"
 
@@ -31,7 +32,7 @@ f32 distancia_preferida(const char* id) {
     return 18;
 }
 const char* const NOMES_ESTADO[N_ESTADOS_BOT] = {"explorar", "combater", "recuar", "cobertura", "perseguir",
-                                                 "investigar", "curar", "bau", "saquear", "tormenta", "ordem"};
+                                                 "investigar", "curar", "bau", "saquear", "tormenta", "coletar", "ordem"};
 }  // namespace
 
 bool Cerebro::depurar = false;
@@ -85,6 +86,7 @@ void Cerebro::levou_dano(u16 atacante, Vec3 pos, const ContextoBots& c) {
         if (r > reagir_tick_) reagir_tick_ = r;
     }
     if (t >= prox_decisao_ + 2) prox_decisao_ = t;  // reavalia na hora
+    if (dif_->constroi > 0.5f) construir_parede(c, pos);
 }
 
 void Cerebro::ouviu(u16 atirador, Vec3 pos, u32 tick) {
@@ -198,7 +200,9 @@ void Cerebro::decidir(ContextoBots& c) {
             notas[EB_BAU] = arma < 0 ? 0.62f : 0.52f;
         }
     }
-    // (coleta com a picareta: Etapa 9, com os materiais)
+    // coleta: quem sabe usar a picareta junta madeira quando tem pouca e ninguém à vista
+    if (dif_->coleta > 0.5f && c.obras && !visivel && eu_->comb.inv.materiais[c.obras->tipo_material(0)] < 60)
+        notas[EB_COLETAR] = 0.25f;
     notas[EB_EXPLORAR] = 0.2f;
     // inércia: o estado atual ganha um pouco; recuar tem compromisso mínimo de tempo
     if (notas[estado_] >= 0) notas[estado_] += 0.08f;
@@ -295,6 +299,15 @@ void Cerebro::definir_alvo(ContextoBots& c) {
         tem_alvo_ = true;
         break;
     }
+    case EB_COLETAR:
+        if (!tem_coleta_ || dist3(pos, coleta_alvo_) > 60.0f) {
+            coleta_idx_ = arvore_perto(c);
+            tem_coleta_ = coleta_idx_ >= 0;
+            if (tem_coleta_) coleta_alvo_ = c.obras->ponto_coleta(coleta_idx_);
+        }
+        tem_alvo_ = tem_coleta_;
+        alvo_ = coleta_alvo_;
+        break;
     case EB_PERSEGUIR: tem_alvo_ = tem_memoria_; alvo_ = memoria_pos_; break;
     case EB_INVESTIGAR: tem_alvo_ = tem_ouviu_; alvo_ = ouviu_pos_; break;
     case EB_COBERTURA:
@@ -372,6 +385,22 @@ void Cerebro::executar(ContextoBots& c, Cmd& k) {
         if (dist2(pos, l->pos) < 1.7f) {
             if (++tentando_ > 45) { ignorar(static_cast<u32>(loot_alvo_)); prox_decisao_ = t; }
             if (alterna_) k.interagir = true;
+            return;
+        }
+        break;
+    }
+    case EB_COLETAR: {
+        f32 chegar = coleta_idx_ >= 0 && c.obras ? c.obras->raio_coleta(coleta_idx_) + 1.2f : 2.2f;
+        if (tem_coleta_ && dist2(pos, coleta_alvo_) < chegar) {
+            if (!eu_->comb.inv.picareta_na_mao()) k.espaco = Inventario::PICARETA;
+            mirar(k, coleta_alvo_ + Vec3(0, 1.0f, 0), 0);
+            k.fogo = true;
+            if (++tentando_ > 19 * 6) {  // não acertou: esta árvore fica de lado
+                if (coleta_idx_ >= 0) ignorar(0x20000u + static_cast<u32>(coleta_idx_));
+                tem_coleta_ = false;
+                tentando_ = 0;
+                prox_decisao_ = t;
+            }
             return;
         }
         break;
@@ -523,6 +552,10 @@ void Cerebro::abandonar(ContextoBots& c) {
     switch (estado_) {
     case EB_SAQUEAR: ignorar(static_cast<u32>(loot_alvo_)); break;
     case EB_BAU: ignorar(0x10000u + static_cast<u32>(bau_alvo_)); break;
+    case EB_COLETAR:
+        if (coleta_idx_ >= 0) ignorar(0x20000u + static_cast<u32>(coleta_idx_));
+        tem_coleta_ = false;
+        break;
     case EB_COMBATER:
     case EB_PERSEGUIR:
     case EB_INVESTIGAR:
@@ -868,4 +901,32 @@ void Cerebro::caindo(ContextoBots& c, Cmd& k) {
     k.mx = 0;
     tem_alvo_ = false;  // ao pousar, decide do zero
     prox_decisao_ = static_cast<i32>(c.tick);
+}
+
+// ---------------- coleta e construção (Etapa 9) ----------------
+
+// A árvore ou pedra mais perto (até 60 m) que não foi deixada de lado, ou −1.
+int Cerebro::arvore_perto(const ContextoBots& c) const {
+    int melhor = -1;
+    if (!c.obras) return melhor;
+    f32 dist = 60.0f;
+    Vec3 pos = eu_->p.pos;
+    for (int i = 0; i < c.obras->n_coleta(); i++) {
+        f32 d = dist3(pos, c.obras->ponto_coleta(i));
+        if (d < dist && !ignorado(0x20000u + static_cast<u32>(i))) { dist = d; melhor = i; }
+    }
+    return melhor;
+}
+
+// Difícil: ao levar tiro, levanta uma parede na direção do atacante (no máximo a cada 3 s).
+void Cerebro::construir_parede(const ContextoBots& c, Vec3 de) {
+    i32 t = static_cast<i32>(c.tick);
+    if (!c.obras || t - construiu_tick_ < TR * 3 || eu_->p.queda != NO_CHAO_NORMAL) return;
+    int mat = -1;
+    for (int i = 0; i < 3; i++)
+        if (eu_->comb.inv.materiais[c.obras->tipo_material(i)] >= c.obras->config().custo) mat = i;
+    if (mat < 0) return;
+    Vec3 d = de - eu_->p.pos;
+    grade::Slot s = grade::alvo(grade::ESC_PAREDE, eu_->p.pos, atan2f(-d.x, -d.z), 0);
+    if (c.obras->construir(*eu_, mat, s, c.tick) == Obras::OK) construiu_tick_ = t;
 }

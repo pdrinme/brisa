@@ -46,6 +46,9 @@ else
     if [ "$n" -eq 16 ]; then echo "[OK] 16 vistas da ilha medidas"; else echo "[ERRO] vistas da ilha: $n de 16"; falhas=$((falhas + 1)); fi
     confere "caminhada no relevo (no chão, sobre o relevo)" "^BRISA_MARCO ilha_caminhada .*no_chao=1 acima_do_relevo=0\.0[0-9] anim=correr"
     confere "roteiro da ilha até o fim" "^BRISA_ILHA_OK"
+    # Construção (Etapa 9): medição do limite de peças antes da partida.
+    confere "300 peças levantadas (limite)" "^BRISA_OBRAS_INICIO pecas=300 limite=300 "
+    confere "300 peças desenhadas e medidas" "^BRISA_OBRAS_MEDIDA pecas=300 quadros=90 "
     # Partida BR (Etapas 7 e 8): o jogador + 15 bots, jogada pelo roteiro (src/jogo/roteiro_partida.h).
     confere "partida BR começou (16 jogadores)" "^BRISA_BR_INICIO jogadores=16 "
     confere "contagem" "^BRISA_PARTIDA contagem .*estado=1 vivos=16/16 "
@@ -55,7 +58,9 @@ else
     confere "planador abriu perto do chão" "^BRISA_PARTIDA planador .*queda=2 pos=[-0-9.]+,([1-4][0-9]|[0-9])\.[0-9],"
     confere "pousou" "^BRISA_PARTIDA pousou .*queda=0 "
     confere "de frente para a parede da Tormenta" "^BRISA_PARTIDA tormenta .*estado=3 "
-    confere "eliminado pela Tormenta (16º de 16)" "^BRISA_PARTIDA eliminado .*estado=3 vivos=15/16 .*vivo=0 .*colocacao=16 "
+    confere "construiu parede, parede de cima, piso e rampa (modo construção)" "^BRISA_PARTIDA construiu .*pecas=4 construidas=4 destruidas=0 desabaram=0 materiais=60,100,100 "
+    confere "derrubou a parede a golpes e a de cima desabou" "^BRISA_PARTIDA derrubou .*pecas=2 construidas=4 destruidas=1 desabaram=1 "
+    confere "eliminado pela Tormenta" "^BRISA_PARTIDA eliminado .*estado=3 .*vivo=0 .*colocacao=([2-9]|1[0-6]) "
     confere "espectador seguindo um bot" "^BRISA_PARTIDA assistindo .*assistindo=[^-]"
     confere "tela de resultado" "^BRISA_PARTIDA resultado "
     confere "roteiro da partida até o fim" "^BRISA_PARTIDA_OK"

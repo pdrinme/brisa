@@ -9,6 +9,7 @@
 #include "hud_combate.h"
 #include "mundo/navegacao.h"
 #include "jogador.h"
+#include "obras.h"
 #include "partida_br.h"
 #include "mundo/mapa.h"
 #include "mundo/terreno.h"
@@ -61,6 +62,18 @@ public:
     PartidaBR& partida() { return partida_; }
     const PartidaBR& partida() const { return partida_; }
     bool resultado_visivel() const { return resultado_; }
+    // Etapa 9: construção.
+    Obras& obras() { return obras_; }
+    const Obras& obras() const { return obras_; }
+    bool construindo() const { return construindo_; }
+    int escolha_construcao() const { return escolha_; }
+    int material_construcao() const { return material_; }
+    grade::Slot alvo_construcao() const;
+    Obras::Erro ultimo_erro_obra() const { return static_cast<Obras::Erro>(erro_obra_); }
+    void dar_kit_treino();   // treino: 300 de cada material para todos
+    // Medição do limite (roteiro): até `n` peças prontas em volta do jogador, em camadas
+    // (pisos 10 × 10, paredes, pisos de cima, paredes de cima), encostadas nas anteriores. Devolve quantas.
+    int construir_medida(int n);
     u32 semente_partida() const { return semente_partida_; }
     // Teste de aceite: passo só dos bots (sem desenhar), o jogador de fora.
     void passo_sem_jogador();
@@ -86,6 +99,16 @@ private:
     u32 jogador_reviver_ = 0;
     void passo_bots(bool com_jogador);
     void controlar_partida(const Controle& c);
+    void controlar_construcao(const Controle& c, bool* bloquear);
+    void montar_obras(Cena3D& cena);
+    void hud_construcao(ListaDesenho2D& l, const Camera3D& cam) const;
+    void hud_materiais(ListaDesenho2D& l) const;
+    Obras obras_;
+    u16 col_ini_[MAX_INSTANCIAS];
+    u8 col_n_[MAX_INSTANCIAS];
+    bool construindo_ = false;
+    int escolha_ = 0, material_ = 0, erro_obra_ = 0;
+    u32 erro_obra_ate_ = 0, proxima_obra_ = 0;
     void hud_partida(ListaDesenho2D& l) const;
     void tela_resultado(ListaDesenho2D& l) const;
     void montar_partida(Cena3D& cena);

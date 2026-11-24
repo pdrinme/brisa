@@ -227,7 +227,8 @@ TESTE(partida_br_roteiro_do_jogador) {
     VERIFICA(protegido);
     VERIFICA(p.estado() == PART_JOGO || p.estado() == PART_FIM);
     ResultadoPartida res = p.resultado(Jogador::ID);
-    VERIFICA(res.total == 16 && res.colocacao == 16 && !res.venceu && res.tempo_s > 0);
+    VERIFICA(res.total == 16 && res.colocacao >= 2 && res.colocacao <= 16 && !res.venceu && res.tempo_s > 0);
+    VERIFICA(il->obras().construidas == 4 && il->obras().destruidas == 1 && il->obras().desabaram == 1);
     VERIFICA(!il->jogador().lutador().vivo && il->resultado_visivel());
     VERIFICA(il->partida().tem_tormenta() && il->partida().tick_jogo > 0);
     // "jogar de novo" começa outra partida (contagem, todos vivos)

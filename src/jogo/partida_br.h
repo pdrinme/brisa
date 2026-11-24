@@ -31,7 +31,7 @@ struct Participante {
 
 // A tela de resultado (tela_resultado.gd): o que aconteceu com um participante.
 struct ResultadoPartida {
-    int colocacao = 0, total = 0, eliminacoes = 0, tempo_s = 0, dano = 0, baus = 0, curas = 0;
+    int colocacao = 0, total = 0, eliminacoes = 0, tempo_s = 0, dano = 0, baus = 0, curas = 0, coleta = 0, construcoes = 0;
     bool venceu = false;
     char vencedor[24] = "";
 };

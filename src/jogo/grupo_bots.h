@@ -8,6 +8,7 @@
 #include "mundo/mapa.h"
 
 class PartidaBR;
+class Obras;
 
 struct Eliminacao {
     char quem[24], vitima[24];
@@ -23,6 +24,7 @@ public:
     static const u32 REAPARECER = 4 * 30;  // RESPAWN_TICKS do Ventania (fora da partida BR)
     bool reaparecer = true;                 // treino livre; a partida (Etapa 8) e o teste de aceite: não
     PartidaBR* partida = nullptr;           // Etapa 8: a partida BR em andamento (ou nullptr)
+    Obras* obras = nullptr;                 // Etapa 9: tiros e golpes no cenário (construções, coleta)
     // A Tormenta eliminou `v` (feed "TORMENTA > v").
     void eliminar_pela_tormenta(Lutador& v, u32 tick);
     bool iniciar(const Pacote& pak, const RecursosLutador* rec, const MapaBrisa* mapa, Navegacao* nav, char* erro, int n_erro);

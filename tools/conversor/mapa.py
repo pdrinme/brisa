@@ -27,7 +27,7 @@ PASSO = 3.0
 ORIGEM = -300.0
 SETOR = 30.0
 S = 20  # setores por lado (20 × 30 m = 600 m)
-VERSAO_MAPA = 2  # v2: pontos de loot
+VERSAO_MAPA = 3  # v2: pontos de loot; v3: as peças da grade nas instâncias (Etapa 9)
 MATERIAIS = ["madeira", "pedra", "metal"]
 TIPOS = {0: "parede", 1: "parede", 2: "piso", 3: "rampa", 4: "teto"}
 
@@ -467,7 +467,7 @@ def construir(v, paleta, commit, layout, modelos_convertidos, registrar, relator
         return idx[nome]
 
     gerados = {}  # nome → Modelo (paredes com abertura e estradas)
-    inst = []     # (modelo, categoria, x, y, z, rot, escala)
+    inst = []     # (modelo, categoria, x, y, z, rot, escala, peça)
     for p in layout["pecas"]:
         mat = MATERIAIS[p["mat"]]
         nome = f"{TIPOS[p['t']]}_{mat}"
@@ -477,11 +477,13 @@ def construir(v, paleta, commit, layout, modelos_convertidos, registrar, relator
             if nome not in gerados:
                 gerados[nome] = parede_com_aberturas(modelos_convertidos[base], p["mask"], paleta, p["mat"])
         pos, yaw = transformacao_peca(p["t"], p["c"], p["r"])
-        inst.append((id_modelo(nome), CAT_PECA, *pos, yaw, 1.0))
+        # Etapa 9: a peça da grade (destrutível): 1 | tipo << 1 | rot << 4 | material << 6 | máscara << 8
+        info = 1 | (p["t"] << 1) | ((p["r"] & 3) << 4) | ((p["mat"] & 3) << 6) | ((p["mask"] & 511) << 8)
+        inst.append((id_modelo(nome), CAT_PECA, *pos, yaw, 1.0, info))
     for pr in layout["props"]:
-        inst.append((id_modelo(pr["m"]), categoria(pr["m"]), *pr["p"], pr["ry"], pr["s"]))
+        inst.append((id_modelo(pr["m"]), categoria(pr["m"]), *pr["p"], pr["ry"], pr["s"], 0))
     for b in layout["baus"]:
-        inst.append((id_modelo("bau_ventania_01"), CAT_BAU, *b["p"], b["ry"], 1.0))
+        inst.append((id_modelo("bau_ventania_01"), CAT_BAU, *b["p"], b["ry"], 1.0, 0))
 
     # Estradas: triângulos por setor (centroide), modelo local ao centro do setor.
     tris_est = malhas_estradas(layout, relevo)
@@ -496,7 +498,7 @@ def construir(v, paleta, commit, layout, modelos_convertidos, registrar, relator
         loc = [(tuple((p[0] - ox, p[1], p[2] - oz) for p in ps), ns, c) for ps, ns, c in ts]
         nome = f"mapa_estrada_{sj:02d}{si:02d}"
         gerados[nome] = _modelo_de_tris(base_estatica, loc)
-        inst.append((id_modelo(nome), CAT_ESTRADA, ox, 0.0, oz, 0.0, 1.0))
+        inst.append((id_modelo(nome), CAT_ESTRADA, ox, 0.0, oz, 0.0, 1.0, 0))
 
     # Grava os modelos gerados e os LOD1.
     todos = dict(modelos_convertidos)
@@ -579,7 +581,7 @@ def construir(v, paleta, commit, layout, modelos_convertidos, registrar, relator
         lod, d_lod = (idx[lods[nome][0]], lods[nome][1]) if nome in lods else (-1, 0.0)
         b_mod += formatos._nome(nome, 32) + struct.pack("<iffI", lod, d_lod, d_max, cat)
     b_set = b"".join(struct.pack("<IIff", *s) for s in setores)
-    b_inst = b"".join(struct.pack("<HH6fI", t[0], t[1], t[2], t[3], t[4], t[5], t[6], raio_origem(todos[nomes[t[0]]]) * t[6], 0)
+    b_inst = b"".join(struct.pack("<HH6fI", t[0], t[1], t[2], t[3], t[4], t[5], t[6], raio_origem(todos[nomes[t[0]]]) * t[6], t[7])
                       for t in inst)
     b_poi, pontos = b"", []
     for p in layout["pois"]:

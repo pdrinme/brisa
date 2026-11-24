@@ -62,6 +62,18 @@ public:
     int adicionar_modelo(const ModeloBrisa& m, Vec3 pos, f32 rot_graus, f32 escala = 1.0f);
     bool adicionar_caixa(Vec3 pos, f32 rot_graus, Vec3 mn, Vec3 mx);
     int referencias() const { return n_refs_; }
+    // Etapa 9 (construção): colisores dinâmicos e peças do mapa destrutíveis.
+    // Tudo o que foi adicionado até fixar_base() é estático (só liga e desliga);
+    // os dinâmicos (peças dos jogadores) entram e saem, reaproveitando os slots livres.
+    void fixar_base() { base_ = n_; n_livres_ = 0; }
+    int base() const { return base_; }
+    void ativar(int i, bool a) { if (i >= 0 && i < n_ && ativo_[i] != a) { ativo_[i] = a; sujo_ = true; } }
+    bool ativo(int i) const { return i >= 0 && i < n_ && ativo_[i]; }
+    // Colisões de um modelo como colisores dinâmicos; os índices vão para `saida` (até `max`). Devolve quantos.
+    int adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot_graus, int* saida, int max);
+    void remover_dinamico(int i);
+    void limpar_dinamicos();       // partida nova: tira os dinâmicos e religa os estáticos
+    int dinamicos() const { return n_ - base_ - n_livres_; }
     int n() const { return n_; }
     const Colisor& colisor(int i) const { return col_[i]; }
     int descartados() const { return descartados_; }
@@ -85,8 +97,13 @@ private:
     template <typename F> void visitar(f32 x0, f32 z0, f32 x1, f32 z1, F f) const;
     void montar_grade() const;  // grade compacta (CSR), refeita quando algo foi adicionado
     void celulas(const Colisor& c, int* x0, int* z0, int* x1, int* z1) const;
+    bool preencher(int i, Vec3 pos, f32 rot, Vec3 mn, Vec3 mx);
     Colisor col_[MAX_COLISORES];
     int n_ = 0, descartados_ = 0;
+    u8 ativo_[MAX_COLISORES];
+    int base_ = 0x7fffffff;
+    u16 livres_[MAX_COLISORES];
+    int n_livres_ = 0;
     mutable u16 refs_[MAX_REFS];
     mutable u16 inicio_[GRADE * GRADE + 1];  // refs da célula k: [inicio_[k], inicio_[k+1])
     mutable int n_refs_ = 0;

@@ -66,6 +66,19 @@
    "nomes": 1000
   },
   {
+   "id": "dados_construcao",
+   "arquivo": "assets/dados/construcao.bdat",
+   "tipo": "dados",
+   "bytes": 100,
+   "crc32": "0cccc7ca",
+   "origem": "data/construcao.json (cópia revisada de ventania:game/data/construcao.json@7864cd7)",
+   "autor": "Projeto Ventania / Projeto Brisa",
+   "licenca": "Original",
+   "autorizacao": "titular (ASSET_LICENSES.md §2)",
+   "categoria": "dados",
+   "limite_pecas": 300
+  },
+  {
    "id": "dados_itens",
    "arquivo": "assets/dados/itens.bdat",
    "tipo": "dados",
@@ -98,7 +111,7 @@
    "arquivo": "assets/mapa/ilha.bmap",
    "tipo": "mapa",
    "bytes": 324704,
-   "crc32": "ad26aa0c",
+   "crc32": "7bdec002",
    "origem": "ventania:game/world/ilha/ilha_ventania.gd@7864cd7 (layout extraído; tools/auditoria/extrair_ilha.sh)",
    "autor": "Projeto Ventania",
    "licenca": "Original",

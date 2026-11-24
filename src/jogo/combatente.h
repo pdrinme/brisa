@@ -42,6 +42,11 @@ struct EventosCombate {
     int n_acertos = 0;
     bool golpe_mundo = false;
     Vec3 golpe_pos;
+    int golpe_colisor = -1;        // Etapa 9: o que a picareta acertou (−1 = relevo)
+    // Etapa 9: projéteis que pararam no cenário (dano nas construções)
+    struct AcertoMundo { int colisor; int dano; Vec3 pos; };
+    AcertoMundo mundo[tiro::MAX_PROJETEIS];
+    int n_mundo = 0;
     int bau_aberto = -1;
     int pegou_item = 0, pegou_raridade = 0, pegou_qtd = 0;
     Inventario::Erro erro = Inventario::OK;

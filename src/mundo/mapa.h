@@ -26,7 +26,12 @@ struct InstanciaMapa {
     f32 rot;         // graus em Y
     f32 escala;
     f32 raio;        // raio em volta da origem (já com a escala)
-    u32 _;
+    u32 peca;        // v3 (Etapa 9): peça da grade: 1 | tipo << 1 | rot << 4 | material << 6 | máscara << 8; 0 = não é peça
+    bool eh_peca() const { return peca & 1; }
+    int peca_tipo() const { return static_cast<int>((peca >> 1) & 7); }
+    int peca_rot() const { return static_cast<int>((peca >> 4) & 3); }
+    int peca_material() const { return static_cast<int>((peca >> 6) & 3); }
+    int peca_mascara() const { return static_cast<int>((peca >> 8) & 511); }
 };
 static_assert(sizeof(InstanciaMapa) == 32, "InstanciaMapa");
 
@@ -42,7 +47,7 @@ static_assert(sizeof(PoiMapa) == 96, "PoiMapa");
 
 class MapaBrisa {
 public:
-    static const u32 VERSAO = 2;
+    static const u32 VERSAO = 3;
     bool carregar(const u8* dados, u32 tamanho, char* erro, int n_erro);
     const Relevo& relevo() const { return relevo_; }
     f32 nivel_mar() const { return nivel_mar_; }

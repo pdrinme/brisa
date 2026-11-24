@@ -29,6 +29,7 @@ struct RecursosLutador {
 // O que um lutador fez na partida (stats do Ventania, para a tela de resultado).
 struct EstatisticasLutador {
     int dano = 0, baus = 0, curas = 0, eliminacoes = 0;
+    int coleta = 0, construcoes = 0;  // Etapa 9
 };
 
 struct ComandoLutador {

@@ -26,6 +26,9 @@ u16 g_busca = 0;
 // Etapa 8: componente conexa de cada nó (0 = bloqueado), rotulada na carga. Origem e destino
 // em componentes diferentes falham na hora, sem gastar as 7.000 expansões (no EE, ~23 ms cada).
 u16 g_comp[MAX_NOS];
+// Etapa 9: cópias graváveis das arestas e portas (paredes construídas e destruídas).
+u8 g_arestas[Navegacao::N * Navegacao::N];
+u8 g_portas[Navegacao::N * Navegacao::N];
 struct Aberto { f32 f; i32 no; };
 const int MAX_ABERTOS = 16384;
 Aberto g_heap[MAX_ABERTOS];
@@ -74,8 +77,13 @@ bool Navegacao::carregar(const u8* d, u32 t, char* erro, int ne) {
     limite_ = c->limite;
     alt_ = reinterpret_cast<const i16*>(d + c->off_alt);
     bloq_ = d + c->off_bloq;
-    arestas_ = d + c->off_arestas;
-    portas_ = d + c->off_portas;
+    arestas_arquivo_ = d + c->off_arestas;
+    portas_arquivo_ = d + c->off_portas;
+    memcpy(g_arestas, arestas_arquivo_, nn);
+    memcpy(g_portas, portas_arquivo_, nn);
+    arestas_ = g_arestas;
+    portas_ = g_portas;
+    comp_sujas_ = false;
     andares_ = reinterpret_cast<const Andar*>(d + c->off_andares);
     lig_ = reinterpret_cast<const Ligacao*>(d + c->off_lig);
     pontos_ = reinterpret_cast<const f32*>(d + c->off_pontos);
@@ -125,6 +133,36 @@ void Navegacao::rotular_componentes() {
         }
         if (fim > maior) { maior = fim; maior_componente_ = r; }
     }
+}
+
+void Navegacao::restaurar_arestas() {
+    if (!arestas_arquivo_) return;
+    if (memcmp(g_arestas, arestas_arquivo_, N * N) || memcmp(g_portas, portas_arquivo_, N * N)) {
+        memcpy(g_arestas, arestas_arquivo_, N * N);
+        memcpy(g_portas, portas_arquivo_, N * N);
+        comp_sujas_ = true;
+    }
+}
+
+void Navegacao::parede(int tipo, int cx, int cy, int cz, bool existe, bool porta) {
+    const int o = static_cast<int>(limite_ / t_);  // célula 0 da grade de construção na navegação
+    int i = cx + o, j = cz + o, i2 = i, j2 = j, lado, lado2;
+    if (tipo == 0) { j2 = j - 1; lado = L_N; lado2 = L_S; }
+    else { i2 = i - 1; lado = L_O; lado2 = L_L; }
+    if (i < 0 || j < 0 || i2 < 0 || j2 < 0 || i >= N || j >= N) return;
+    // só paredes no térreo (os andares e o que fica acima do chão não mudam)
+    f32 h = fminf(alt_[j * N + i], alt_[j2 * N + i2]) * 0.01f;
+    if (fabsf(cy * t_ - h) > 2.5f) return;
+    u8 m1 = static_cast<u8>(1 << lado), m2 = static_cast<u8>(1 << lado2);
+    bool fecha = existe && !porta;
+    u8 a1 = fecha ? (g_arestas[j * N + i] | m1) : (g_arestas[j * N + i] & ~m1);
+    u8 a2 = fecha ? (g_arestas[j2 * N + i2] | m2) : (g_arestas[j2 * N + i2] & ~m2);
+    if (!fecha && (g_arestas[j * N + i] & m1)) comp_sujas_ = true;  // abriu: pode juntar componentes
+    g_arestas[j * N + i] = a1;
+    g_arestas[j2 * N + i2] = a2;
+    bool p = existe && porta;
+    g_portas[j * N + i] = p ? (g_portas[j * N + i] | m1) : (g_portas[j * N + i] & ~m1);
+    g_portas[j2 * N + i2] = p ? (g_portas[j2 * N + i2] | m2) : (g_portas[j2 * N + i2] & ~m2);
 }
 
 int Navegacao::componente(int no) const { return no >= 0 && no < n_nos() ? g_comp[no] : 0; }
@@ -224,7 +262,7 @@ bool Navegacao::caminho(Vec3 de, Vec3 para, const u32* evitar, int n_evitar, Cam
             }
         if (pre_lig >= 0) a = lig_[pre_lig].b;
     }
-    if (a != b && (g_comp[a] == 0 || g_comp[a] != g_comp[b])) { sem_ligacao++; return false; }  // ilhas diferentes do grafo
+    if (!comp_sujas_ && a != b && (g_comp[a] == 0 || g_comp[a] != g_comp[b])) { sem_ligacao++; return false; }  // ilhas diferentes do grafo
     if (++g_busca == 0) { memset(g_marca, 0, sizeof g_marca); g_busca = 1; }
     g_n_heap = 0;
     g_marca[a] = g_busca;

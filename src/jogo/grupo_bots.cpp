@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "obras.h"
 #include "partida_br.h"
 #include "plataforma/plataforma.h"
 
@@ -88,6 +89,7 @@ void GrupoBots::pensar(Lutador* j, const MundoColisao& m, const Loot& loot, u32 
     ctx_.planejamentos = 2;
     ctx_.partida = partida;
     ctx_.mapa = mapa_;
+    ctx_.obras = obras;
     ctx_.tem_humano = j && j->vivo;
     if (j) ctx_.humano = j->p.pos;
     for (int i = 0; i < n_bots_; i++) cmd_[i] = lut_[i].vivo ? cer_[i].pensar(ctx_) : ComandoLutador();
@@ -104,7 +106,10 @@ void GrupoBots::simular(Lutador* j, const MundoColisao& m, Loot& loot, u32 tick)
         int na = alvos(&lut_[i], j, al);
         lut_[i].passo(cmd_[i], m, loot, al, na, tick, ev_[i]);
     }
-    for (int i = 0; i < n_bots_; i++) processar(lut_[i], ev_[i], j, loot, tick);
+    for (int i = 0; i < n_bots_; i++) {
+        processar(lut_[i], ev_[i], j, loot, tick);
+        if (obras && lut_[i].vivo) obras->processar(lut_[i], ev_[i], tick);
+    }
     // Reaparecer (fora da partida BR, como no treino do Ventania).
     if (reaparecer)
         for (int i = 0; i < n_bots_; i++)

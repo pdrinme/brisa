@@ -8,7 +8,7 @@
 // (orçamento de raios por passo), audição de tiros e reação ao levar dano.
 // Etapa 8: salta do ônibus perto de um destino (POI ou baú), guia a queda até ele e
 // foge da Tormenta (urgência pela distância, pelo tempo e por já estar fora).
-// Fica para depois: coleta e construção (Etapa 9).
+// Etapa 9: coleta com a picareta (árvores e pedras) e a parede dos Difíceis ao levar tiro.
 #pragma once
 #include "combate/loot.h"
 #include "dados_bots.h"
@@ -17,6 +17,7 @@
 #include "mundo/navegacao.h"
 
 class PartidaBR;
+class Obras;
 
 // O que o cérebro enxerga do mundo (montado pela partida a cada passo).
 struct ContextoBots {
@@ -32,11 +33,12 @@ struct ContextoBots {
     bool tem_humano = true;          // há um jogador humano (LOD de IA)
     const PartidaBR* partida = nullptr;  // Etapa 8: ônibus, queda e Tormenta
     const MapaBrisa* mapa = nullptr;     // POIs (destino do salto)
+    Obras* obras = nullptr;              // Etapa 9: coleta e a parede dos Difíceis
     Vec3 humano;
 };
 
 enum EstadoBot { EB_EXPLORAR, EB_COMBATER, EB_RECUAR, EB_COBERTURA, EB_PERSEGUIR, EB_INVESTIGAR, EB_CURAR, EB_BAU,
-                 EB_SAQUEAR, EB_TORMENTA, EB_ORDEM, N_ESTADOS_BOT };
+                 EB_SAQUEAR, EB_TORMENTA, EB_COLETAR, EB_ORDEM, N_ESTADOS_BOT };
 const char* nome_estado_bot(int e);
 
 struct EstatisticasBot {
@@ -89,6 +91,8 @@ private:
     Vec3 escolher_destino_salto(ContextoBots& c);
     void zona(const ContextoBots& c, f32* cx, f32* cz, f32* r) const;
     f32 urgencia_tormenta(const ContextoBots& c) const;
+    int arvore_perto(const ContextoBots& c) const;  // índice do ponto de coleta ou −1
+    void construir_parede(const ContextoBots& c, Vec3 de);
     Vec3 achar_cobertura(ContextoBots& c);
     const Lutador* lutador(const ContextoBots& c, u16 id) const;
     bool ignorado(u32 chave) const;
@@ -137,5 +141,9 @@ private:
     Vec3 destino_salto_;
     bool tem_destino_ = false;
     f32 dist_onibus_ = 1e9f;
-    i32 replanejar_apos_ = -99999;  // depois de uma rota que falhou: espera (anda direto) antes do próximo A*
+    i32 replanejar_apos_ = -99999;
+    Vec3 coleta_alvo_;
+    bool tem_coleta_ = false;
+    int coleta_idx_ = -1;
+    i32 construiu_tick_ = -99999;  // depois de uma rota que falhou: espera (anda direto) antes do próximo A*
 };
