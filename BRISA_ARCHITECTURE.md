@@ -658,3 +658,72 @@ decisão dos bots é a mesma do Ventania; só o custo de uma falha mudou.
 - IA de 0,46 a 0,72 ms por passo em média (pior passo de pensar 1,53 ms, de simular 1,0 ms);
 - partida só de bots, sem desenhar: 0,39 ms por passo, pior 4,9 ms;
 - livres no boot: 15,6 MB; `partida.bdat`: 176 bytes; componentes do grafo: 46 KB estáticos.
+
+## 22. Construção (Etapa 9, implementado)
+
+| Peça | Arquivo | Papel (no Ventania) |
+|---|---|---|
+| Dados | `data/construcao.json` → `assets/dados/construcao.bdat` | `game/data/construcao.json`: custo 10, alcance 9 m, materiais (madeira 150 em 1 s, pedra 300 em 1,6 s, metal 500 em 2,4 s, nascendo com 15%), coleta, desabamento de 40 por passo |
+| Grade | `src/construcao/grade.*` | `grade.gd`: slots na grade de 4 m, transformação do kit, arestas, ancoragem, o alvo pelo olhar |
+| Estado | `src/construcao/construcoes.*` | `construcoes.gd`: peças, índice por slot e por aresta, apoio, busca do que ficou sem apoio |
+| Obras | `src/jogo/obras.*` | `build_server.gd`: construir, danificar, coletar, desabar em lotes, a vida que cresce, a restauração do mapa |
+| Colisão | `src/mundo/colisao.*` | os `StaticBody3D` das peças: colisores estáticos que ligam e desligam (o mapa) e dinâmicos que entram e saem (os jogadores) |
+| Navegação | `src/mundo/navegacao.*` | `nav.set_piece`: as paredes do térreo fecham e abrem as arestas |
+| Jogo | `src/jogo/ilha.cpp` | `build_mode.gd` e `build_hud.gd`: modo construção, prévia, barra de peças, materiais |
+| Bots | `src/ia/cerebro.*` | `bot_cerebro.gd`: estado "coletar" e `_construir_parede` dos Difíceis |
+
+**Controles** (GAME_DESIGN §4): ● entra e sai do modo construção, R1/L1 trocam
+a peça (parede, piso, rampa, teto), ■ troca o material, R2 constrói (segurando,
+uma peça a cada 0,2 s), ▶ volta à picareta. No modo construção não se atira nem
+se troca de item. A prévia é o contorno da peça no slot, desenhado em 2D por
+cima do 3D: azul quando dá para construir e vermelho quando não dá, com o motivo
+("SEM APOIO", "MATERIAL INSUFICIENTE"…) ao tentar.
+
+**Regras iguais às do Ventania:**
+- a peça precisa de material, estar a até 9 m, ter o slot livre e estar ancorada no relevo ou encostada em outra;
+- nasce com 15% da vida e chega ao máximo no tempo do material;
+- tiros tiram o dano da arma (×1), a picareta tira 50;
+- destruída, as vizinhas que ficaram sem caminho até uma ancorada desabam em lotes de 40 por passo;
+- golpe de picareta em árvore dá 7 de madeira, em pedra 6 de pedra, e em peça do mapa 4 do material dela, mais 10 ao derrubá-la; peças de jogadores não dão material.
+
+O resultado da partida ganha "materiais coletados" e "construções".
+
+**BR-ADR-26: as casas da ilha são peças do sistema de construção.** Como no
+Ventania, as 646 peças das casas são destrutíveis e voltam a cada partida. O BMAP
+v3 guarda em cada instância de peça o tipo, a rotação, o material e a máscara
+(no campo de 4 bytes que estava vazio), e a célula sai da posição. As peças do
+mapa são os ids 0..645, com os colisores estáticos da instância (ligam e
+desligam). Destruídas, saem do desenho (um bit por instância) e da colisão. A
+partida nova religa tudo e restaura as arestas da navegação.
+
+**BR-ADR-27: colisores dinâmicos com slots reaproveitados.** A grade compacta
+do `MundoColisao` era montada uma vez. Agora o que entrou até `fixar_base()` é
+estático (só liga e desliga), e as peças dos jogadores são colisores dinâmicos:
+entram num slot livre (ou no fim) e saem liberando o slot. A grade é remontada só
+quando algo muda (ao construir ou destruir). O limite de 4.096 colisores cabe
+nos 2.746 do mapa mais as 300 peças (uma caixa cada).
+
+**BR-ADR-28: um teto sobre a cabeça não empurra para o lado.** Num relevo que
+não acompanha a grade, um teto construído na célula de cima fica a 1,7 m dos pés,
+e a cabeça entra nele. Com o centro do jogador dentro da caixa, a correção
+lateral o tirava pela borda mais perto, atravessando a parede vizinha. O Ventania
+usa uma cápsula, que a física empurra para baixo. No Brisa, a colisão lateral
+ignora uma caixa acima da cintura que cobre o centro do jogador: é um teto, e o
+salto para nele (`MundoColisao::teto`).
+
+**BR-ADR-29: limite de 300 peças, medido.** O GAME_DESIGN começa em 300 (o
+Ventania usa 1.200). O roteiro do autoteste levanta as 300 peças de uma vez na
+frente do jogador (pisos 10 × 10, paredes, pisos e paredes de cima) e mede 90
+quadros (§22, "Medido"). Para caber, as peças dos jogadores passam ao LOD1 a
+partir de 16 m e ao LOD2 a partir de 60 m: 30 mil triângulos no pior caso, contra
+40 mil com os LODs das peças do mapa. Sobe quando o console mostrar folga.
+
+**Navegação:** as paredes no térreo (base a até 2,5 m do chão da célula) fecham
+e abrem as arestas da grade dos bots; parede com porta deixa passar. As
+componentes conexas (BR-ADR-25) ficam "sujas" quando uma parede cai e são
+refeitas no máximo a cada 3 s; enquanto isso, a recusa imediata fica desligada.
+Pisos, rampas e andares construídos ainda não viram caminho para os bots.
+
+**Ficam para depois:** a edição de ladrilhos (portas e janelas, opcional no
+GAME_DESIGN), o visual do dano nas peças, as rampas e pisos construídos na
+navegação dos bots, e o som.

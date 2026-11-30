@@ -67,7 +67,7 @@ public:
     // os dinâmicos (peças dos jogadores) entram e saem, reaproveitando os slots livres.
     void fixar_base() { base_ = n_; n_livres_ = 0; }
     int base() const { return base_; }
-    void ativar(int i, bool a) { if (i >= 0 && i < n_ && ativo_[i] != a) { ativo_[i] = a; sujo_ = true; } }
+    void ativar(int i, bool a) { if (i >= 0 && i < n_) ativo_[i] = a; }  // estáticos: a grade não muda
     bool ativo(int i) const { return i >= 0 && i < n_ && ativo_[i]; }
     // Colisões de um modelo como colisores dinâmicos; os índices vão para `saida` (até `max`). Devolve quantos.
     int adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot_graus, int* saida, int max);
@@ -104,6 +104,16 @@ private:
     int base_ = 0x7fffffff;
     u16 livres_[MAX_COLISORES];
     int n_livres_ = 0;
+    // Grade dos dinâmicos (BR-ADR-27): listas por célula, entrar e sair em tempo constante,
+    // sem remontar a grade compacta dos estáticos (no EE, remontar custava de 3 a 6 ms).
+    static const int MAX_NOS_DIN = 4096;
+    i16 din_cab_[GRADE * GRADE];
+    i16 din_col_[MAX_NOS_DIN], din_prox_[MAX_NOS_DIN];
+    i16 din_livre_ = -1;
+    int din_usados_ = 0;
+    void din_inserir(int i);
+    void din_tirar(int i);
+    void din_limpar();
     mutable u16 refs_[MAX_REFS];
     mutable u16 inicio_[GRADE * GRADE + 1];  // refs da célula k: [inicio_[k], inicio_[k+1])
     mutable int n_refs_ = 0;

@@ -41,7 +41,8 @@ public:
     int componente_principal() const { return maior_componente_; }
     // Etapa 9 (construção): uma parede no térreo (tipo 0 = plano z = cz·4, 1 = plano x = cx·4)
     // fecha ou abre a aresta entre as duas células; `porta`: passa, mas é ponto preciso.
-    // Abrir pode juntar componentes: elas ficam "sujas" até atualizar_componentes().
+    // As componentes acompanham sem refazer tudo (no EE, refazer custava ~25 ms): abrir junta
+    // as duas (rotula a menor); fechar procura, a até 512 nós, se um lado ficou isolado.
     void parede(int tipo, int cx, int cy, int cz, bool existe, bool porta = false);
     void restaurar_arestas();          // partida nova: as arestas do arquivo
     bool componentes_sujas() const { return comp_sujas_; }
@@ -54,6 +55,11 @@ private:
     int ligacao(int a, int b) const;   // índice da ligação a→b ou −1
     int livre_perto(int i, int j) const;
     void rotular_componentes();
+    // Busca a partir de `ini` pelas arestas do A*, até `limite` nós: true se achou `alvo`;
+    // `n` = nós visitados (em g_fila); `esgotou` = a região acabou antes do limite.
+    bool regiao(int ini, int alvo, int limite, int* n, bool* esgotou) const;
+    void juntar(int a, int b);
+    void separar(int a, int b);
     int n_componentes_ = 0, maior_componente_ = 0;
     bool comp_sujas_ = false;
     const u8* arestas_arquivo_ = nullptr;

@@ -57,7 +57,7 @@ vértice: `instância · mundo(nó) · inv_bind(nó) · (escala · p)` (parte co
 **Assinatura do esqueleto** (para casar modelo e animação): CRC32 de
 `"índice:nome"` dos nós com flag de osso ou animado, unidos por `|`.
 
-## BMAP — mapa (Etapa 5)
+## BMAP — mapa (Etapa 5; v3 na Etapa 9)
 
 Escrito por `tools/conversor/mapa.py`; lido por `src/mundo/mapa.cpp` (sem cópia).
 Cabeçalho de 128 bytes:
@@ -85,7 +85,7 @@ Blocos:
 | Costa | 4 B × 360 | `coast_radius` do Ventania a cada 1° (`atan2(z, x)`) |
 | Modelos | 48 B | `nome[32]` (`modelos/<nome>.bmod`), `lod i32` (próximo LOD na tabela, ou −1), `dist_lod f32` (a partir de quantos metros usar o próximo), `dist_max f32`, `categoria u32` |
 | Setores | 16 B | `inicio u32`, `n u32` (instâncias do setor), `ymin f32`, `ymax f32` |
-| Instâncias | 32 B | `modelo u16`, `categoria u16`, `x, y, z, rot (graus), escala, raio f32`, 4 B. Ordenadas por setor e, dentro dele, por modelo |
+| Instâncias | 32 B | `modelo u16`, `categoria u16`, `x, y, z, rot (graus), escala, raio f32`, `peca u32` (v3; antes eram 4 B vazios). Ordenadas por setor e, dentro dele, por modelo. `peca` das peças da grade (Etapa 9, destrutíveis): `1 \| tipo << 1 \| rot << 4 \| material << 6 \| máscara << 8` (tipo 0 parede X, 1 parede Z, 2 piso, 3 rampa, 4 teto; material 0 madeira, 1 pedra, 2 metal; máscara dos 9 ladrilhos da parede); 0 nas outras. A célula sai da posição |
 | POIs | 96 B | `id[24]`, `nome[40]` (UTF-8), `x, y, z, raio f32`, `cor u32` (0xRRGGBB), `inicio u32`, `n_pontos u32` (contorno), 4 B |
 | Pontos | 8 B | `x, z f32` dos contornos das regiões |
 | Pontos de início | 16 B | `x, y, z f32`, 4 B |
@@ -139,6 +139,22 @@ blocos (u32 ×4).
 | Mistura | 1 B | índice da dificuldade do bot *i* (cíclico) |
 | Nomes | 24 B | UTF-8 com o zero no fim |
 | Trajes | 24 B | id do traje (`recruta_base_01`, `recruta_brisa_01`) |
+
+### BCON — construção (Etapa 9)
+
+`assets/dados/construcao.bdat` (100 bytes), escrito por `tools/conversor/dados.py`
+a partir de `data/construcao.json` (cópia revisada do `game/data/construcao.json`
+do Ventania, com os mesmos valores; só o limite de peças dos jogadores começa em
+300, como pede o GAME_DESIGN §7); lido por `src/construcao/dados_construcao.h`.
+O compilador confere a grade de 4 m, os 3 materiais (que precisam existir em
+`itens.json`), as 4 peças e a coleta. Cabeçalho de 64 bytes: `BCON`, versão (1),
+`grade` (f32), `custo`, `limite_pecas` (u32), `alcance` (f32), `desabar_por_tick`
+(u32), `dano_armas` (f32), coleta de `arvore`, `pedra`, `peca_mapa`,
+`bonus_destruir` e `kit_treino` (u32 ×5).
+
+| Bloco | Registro | Campos |
+|---|---|---|
+| Materiais (madeira, pedra, metal) | 12 B | `vida_max`, `vida_inicial` (fração), `tempo_s` (f32) |
 
 ### BPAR — partida Battle Royale (Etapa 8)
 

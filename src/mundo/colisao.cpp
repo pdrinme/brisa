@@ -31,6 +31,7 @@ void MundoColisao::limpar(f32 meia_largura) {
     n_ = 0;
     base_ = 0x7fffffff;
     n_livres_ = 0;
+    din_limpar();
     descartados_ = 0;
     meia_ = meia_largura;
     relevo_ = nullptr;
@@ -55,8 +56,8 @@ void MundoColisao::montar_grade() const {
     static u16 conta[GRADE * GRADE];
     memset(conta, 0, sizeof conta);
     int total = 0;
-    for (int i = 0; i < n_; i++) {
-        if (!ativo_[i]) continue;
+    const int n_est = n_ < base_ ? n_ : base_;  // só os estáticos (os dinâmicos têm listas próprias)
+    for (int i = 0; i < n_est; i++) {
         int x0, z0, x1, z1;
         celulas(col_[i], &x0, &z0, &x1, &z1);
         for (int gz = z0; gz <= z1; gz++)
@@ -70,8 +71,7 @@ void MundoColisao::montar_grade() const {
     inicio_[GRADE * GRADE] = static_cast<u16>(acum < MAX_REFS ? acum : MAX_REFS);
     memset(conta, 0, sizeof conta);
     int perdidos = 0;
-    for (int i = 0; i < n_; i++) {
-        if (!ativo_[i]) continue;
+    for (int i = 0; i < n_est; i++) {
         int x0, z0, x1, z1;
         celulas(col_[i], &x0, &z0, &x1, &z1);
         for (int gz = z0; gz <= z1; gz++)
@@ -117,8 +117,50 @@ bool MundoColisao::preencher(int i, Vec3 pos, f32 rot, Vec3 mn, Vec3 mx) {
         }
     marca_[i] = 0;
     ativo_[i] = 1;
-    sujo_ = true;
+    if (i < base_) sujo_ = true;
     return true;
+}
+
+void MundoColisao::din_limpar() {
+    for (int k = 0; k < GRADE * GRADE; k++) din_cab_[k] = -1;
+    din_livre_ = -1;
+    din_usados_ = 0;
+}
+
+void MundoColisao::din_inserir(int i) {
+    int x0, z0, x1, z1;
+    celulas(col_[i], &x0, &z0, &x1, &z1);
+    for (int gz = z0; gz <= z1; gz++)
+        for (int gx = x0; gx <= x1; gx++) {
+            int no;
+            if (din_livre_ >= 0) { no = din_livre_; din_livre_ = din_prox_[no]; }
+            else if (din_usados_ < MAX_NOS_DIN) no = din_usados_++;
+            else { descartados_++; return; }
+            int k = gz * GRADE + gx;
+            din_col_[no] = static_cast<i16>(i);
+            din_prox_[no] = din_cab_[k];
+            din_cab_[k] = static_cast<i16>(no);
+        }
+}
+
+void MundoColisao::din_tirar(int i) {
+    int x0, z0, x1, z1;
+    celulas(col_[i], &x0, &z0, &x1, &z1);
+    for (int gz = z0; gz <= z1; gz++)
+        for (int gx = x0; gx <= x1; gx++) {
+            int k = gz * GRADE + gx;
+            i16* p = &din_cab_[k];
+            while (*p >= 0) {
+                int no = *p;
+                if (din_col_[no] == i) {
+                    *p = din_prox_[no];
+                    din_prox_[no] = din_livre_;
+                    din_livre_ = static_cast<i16>(no);
+                    break;
+                }
+                p = &din_prox_[no];
+            }
+        }
 }
 
 int MundoColisao::adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot, int* saida, int max) {
@@ -132,6 +174,7 @@ int MundoColisao::adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot, in
         preencher(i, pos, rot, Vec3(b.min[0], b.min[1], b.min[2]), Vec3(b.max[0], b.max[1], b.max[2]));
         col_[i].tipo = b.tipo;
         col_[i].espessura = b.espessura;
+        din_inserir(i);
         saida[k++] = i;
     }
     return k;
@@ -140,8 +183,8 @@ int MundoColisao::adicionar_dinamico(const ModeloBrisa& m, Vec3 pos, f32 rot, in
 void MundoColisao::remover_dinamico(int i) {
     if (i < base_ || i >= n_ || !ativo_[i]) return;
     ativo_[i] = 0;
+    din_tirar(i);
     livres_[n_livres_++] = static_cast<u16>(i);
-    sujo_ = true;
 }
 
 void MundoColisao::limpar_dinamicos() {
@@ -149,7 +192,7 @@ void MundoColisao::limpar_dinamicos() {
     n_ = base_;
     n_livres_ = 0;
     for (int i = 0; i < n_; i++) ativo_[i] = 1;
-    sujo_ = true;
+    din_limpar();
 }
 
 int MundoColisao::adicionar_modelo(const ModeloBrisa& m, Vec3 pos, f32 rot, f32 e) {
@@ -179,6 +222,15 @@ template <typename F> void MundoColisao::visitar(f32 x0, f32 z0, f32 x1, f32 z1,
             for (int k = inicio_[gz * GRADE + gx]; k < inicio_[gz * GRADE + gx + 1]; k++) {
                 int i = refs_[k];
                 if (marca_[i] == visita_ || !ativo_[i]) continue;
+                marca_[i] = visita_;
+                f(i, col_[i]);
+            }
+    if (din_usados_ == 0) return;
+    for (int gz = gz0; gz <= gz1; gz++)
+        for (int gx = gx0; gx <= gx1; gx++)
+            for (int no = din_cab_[gz * GRADE + gx]; no >= 0; no = din_prox_[no]) {
+                int i = din_col_[no];
+                if (marca_[i] == visita_) continue;
                 marca_[i] = visita_;
                 f(i, col_[i]);
             }

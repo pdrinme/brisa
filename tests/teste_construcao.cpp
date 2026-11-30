@@ -325,3 +325,28 @@ TESTE(construcao_bot_dificil_levanta_parede) {
     VERIFICA(il->obras().estado().dos_jogadores() == 1);
     il->obras().reiniciar();
 }
+
+// Componentes da navegação sem refazer tudo (custo no EE): uma caixa de 4 paredes isola
+// a célula de dentro (rota recusada na hora); derrubar uma parede junta de novo.
+TESTE(construcao_caixa_de_paredes_isola_e_junta) {
+    Ilha* il = ilha_obras();
+    if (!il) return;
+    Lutador& j = preparar(il);
+    Obras& o = il->obras();
+    Navegacao& nav = il->navegacao();
+    grade::Celula c = grade::alvo(grade::ESC_PISO, j.p.pos, 0, -0.8f).cel;
+    VERIFICA(o.colocar(7, 0, slot(grade::PAREDE_X, c.x, c.y, c.z, 0), true) == Obras::OK);
+    VERIFICA(o.colocar(7, 0, slot(grade::PAREDE_X, c.x, c.y, c.z + 1, 2), true) == Obras::OK);
+    VERIFICA(o.colocar(7, 0, slot(grade::PAREDE_Z, c.x, c.y, c.z, 1), true) == Obras::OK);
+    VERIFICA(o.colocar(7, 0, slot(grade::PAREDE_Z, c.x + 1, c.y, c.z, 3), true) == Obras::OK);
+    Vec3 dentro = grade::centro(grade::PISO, c) + Vec3(0, 0.5f, 0), fora = dentro + Vec3(0, 0, -12);
+    int no = nav.no_de(dentro);
+    VERIFICA(nav.componente(no) != nav.componente(nav.no_de(fora)));
+    Navegacao::Caminho cam;
+    u32 exp = nav.expansoes;
+    VERIFICA(!nav.caminho(dentro, fora, nullptr, 0, cam) && nav.expansoes == exp);
+    o.danificar(o.estado().no_slot(grade::PAREDE_X, c), 1000, nullptr, false, 1);
+    VERIFICA(nav.componente(no) == nav.componente(nav.no_de(fora)));
+    VERIFICA(nav.caminho(dentro, fora, nullptr, 0, cam));
+    o.reiniciar();
+}

@@ -113,6 +113,13 @@ do Ventania. Os três estão no catálogo com a origem. Nenhum asset novo de
 terceiros: os bots usam os trajes `recruta_base_01` e `recruta_brisa_01` já
 convertidos na Etapa 3.
 
+**Etapa 9 (construção):** `data/construcao.json` é uma cópia revisada de
+`game/data/construcao.json` do Ventania (mesmos valores; o limite de peças dos
+jogadores começa em 300), compilada em `assets/dados/construcao.bdat`, que está no
+catálogo com essa origem. As peças são os modelos do kit do Ventania
+(`parede_*`, `piso_*`, `rampa_*`, `teto_*`, com os LODs), convertidos na Etapa 3.
+Nenhum asset novo de terceiros.
+
 **Etapa 8 (partida):** `data/partida.json` é uma cópia revisada de
 `game/data/partida.json` do Ventania (mesmos tempos e fases da Tormenta; ficam
 de fora só os campos de rede e de lobby), compilada em `assets/dados/partida.bdat`,

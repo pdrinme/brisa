@@ -143,7 +143,11 @@ mistura, os orçamentos de raios e de decisão, a audição) e
 `data/nomes_jogadores.txt` (os 1.000 nomes) → `dados/bots.bdat` (BBOT), com
 os trajes que os bots podem usar (`trajes_dos_bots`). Etapa 8:
 `data/partida.json` (contagem, fim, proteção e as 7 fases da Tormenta do
-Ventania) → `dados/partida.bdat` (BPAR). O ônibus (`onibus_01`) e o planador
+Ventania) → `dados/partida.bdat` (BPAR). Etapa 9: `data/construcao.json`
+(custo, limite de peças, alcance, desabamento, os 3 materiais e a coleta) →
+`dados/construcao.bdat` (BCON); e o BMAP v3 grava em cada instância de peça da
+grade o tipo, a rotação, o material e a máscara, para as casas da ilha serem
+destrutíveis. O ônibus (`onibus_01`) e o planador
 (`planador_01`) já vinham convertidos desde a Etapa 3. Os outros arquivos
 entram com os sistemas que os usam. Validador com as regras do Ventania:
 - temporada: níveis 1..N com uma recompensa cada, itens existentes, estimativa de horas;

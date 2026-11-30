@@ -310,3 +310,39 @@ O ELF abre direto numa **partida**: você e 15 bots. Não há lobby ainda (Etapa
 8. **Desempenho:**
    - o FPS e a "CPU" do painel em três momentos: no ônibus, planando sobre a Vila Brisa, e perto da parede da Tormenta;
    - se der, rode o ELF de autoteste pelo ps2link e me mande as linhas `BRISA_BOTS ...` e `BRISA_BR_PARTIDA ...`. A última é a partida só de bots, que roda sem desenhar por alguns segundos.
+
+---
+
+# Etapa 9 — Construção
+
+O ELF continua abrindo numa partida. Para testar a construção com material à
+vontade, há o treino livre (`--treino-livre=1` no ps2link), com 300 de cada
+material. Na partida, colete com a picareta.
+
+| Botão | Efeito |
+|---|---|
+| ● | Entrar e sair do modo construção |
+| R1 / L1 (no modo construção) | Parede, piso, rampa, teto |
+| ■ (no modo construção) | Trocar o material (madeira, pedra, metal) |
+| R2 (no modo construção) | Construir (segurando: uma peça a cada 0,2 s) |
+| ▶ | Picareta (sai do modo construção) |
+
+**Conferir e me mandar:**
+1. **Coleta:**
+   - picareta numa árvore: +7 de madeira (canto direito, "MAD");
+   - numa pedra: +6 de pedra;
+   - numa parede de casa: +4 do material dela por golpe e +10 ao derrubar;
+   - as casas voltam inteiras na partida seguinte.
+2. **Prévia:**
+   - no modo construção, o contorno azul mostra onde a peça vai (parede na borda para onde você olha, piso e rampa na frente, teto em cima);
+   - vermelho quando não dá, com o motivo ao apertar R2.
+3. **Construção:**
+   - a peça sobe do chão e a vida cresce (madeira em 1 s, pedra em 1,6 s, metal em 2,4 s);
+   - dá para subir pela rampa, andar no piso e se esconder atrás da parede;
+   - o jogador não atravessa as peças.
+4. **Destruição:** tiros e a picareta derrubam as peças. Uma parede que sustenta outras derruba as de cima em seguida (desabamento).
+5. **Bots:** os bots Médios e Difíceis param para coletar madeira com a picareta, e os Difíceis levantam uma parede quando levam tiro.
+6. **Resultado:** "materiais coletados" e "construções".
+7. **Desempenho:**
+   - o FPS e a "CPU" do painel com muitas peças à vista;
+   - se der, rode o ELF de autoteste pelo ps2link e me mande a linha `BRISA_OBRAS_MEDIDA ...`: são as 300 peças do limite desenhadas juntas, medidas no console.

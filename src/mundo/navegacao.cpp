@@ -26,6 +26,8 @@ u16 g_busca = 0;
 // Etapa 8: componente conexa de cada nó (0 = bloqueado), rotulada na carga. Origem e destino
 // em componentes diferentes falham na hora, sem gastar as 7.000 expansões (no EE, ~23 ms cada).
 u16 g_comp[MAX_NOS];
+u16 g_tam[8192];          // nós por componente
+i32 g_fila[MAX_NOS];      // busca em largura das componentes
 // Etapa 9: cópias graváveis das arestas e portas (paredes construídas e destruídas).
 u8 g_arestas[Navegacao::N * Navegacao::N];
 u8 g_portas[Navegacao::N * Navegacao::N];
@@ -131,7 +133,70 @@ void Navegacao::rotular_componentes() {
             for (int l = 0; l < n_lig_; l++)
                 if (lig_[l].a == no) visitar(lig_[l].b);
         }
+        if (r < 8192) g_tam[r] = static_cast<u16>(fim > 65535 ? 65535 : fim);
         if (fim > maior) { maior = fim; maior_componente_ = r; }
+    }
+}
+
+bool Navegacao::regiao(int ini, int alvo, int limite, int* n, bool* esgotou) const {
+    if (++g_busca == 0) { memset(g_marca, 0, sizeof g_marca); g_busca = 1; }
+    int cab = 0, fim = 0;
+    g_fila[fim++] = ini;
+    g_marca[ini] = g_busca;
+    bool achou = ini == alvo;
+    const int total = n_nos();
+    while (cab < fim && !achou && fim < limite) {
+        int no = g_fila[cab++];
+        auto visitar = [&](int v) {
+            if (v < 0 || v >= total || g_marca[v] == g_busca || fim >= limite) return;
+            g_marca[v] = g_busca;
+            g_fila[fim++] = v;
+            if (v == alvo) achou = true;
+        };
+        if (no < N * N) {
+            int ci = no % N, cj = no / N;
+            static const int D[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+            for (auto& dd : D)
+                if (livre(ci, cj, ci + dd[0], cj + dd[1])) visitar((cj + dd[1]) * N + ci + dd[0]);
+        } else {
+            for (int v : andares_[no - N * N].viz) visitar(v);
+        }
+        for (int l = 0; l < n_lig_; l++)
+            if (lig_[l].a == no) visitar(lig_[l].b);
+    }
+    *n = fim;
+    *esgotou = !achou && cab >= fim;
+    return achou;
+}
+
+// Uma aresta abriu entre a e b: se as componentes eram diferentes, a menor vira a maior.
+void Navegacao::juntar(int a, int b) {
+    int ca = g_comp[a], cb = g_comp[b];
+    if (!ca || !cb || ca == cb) return;
+    int menor = (ca < 8192 && cb < 8192 && g_tam[ca] < g_tam[cb]) ? ca : cb, maior = menor == ca ? cb : ca;
+    int ini = menor == ca ? a : b, n;
+    bool esgotou;
+    regiao(ini, -1, n_nos(), &n, &esgotou);
+    for (int k = 0; k < n; k++) g_comp[g_fila[k]] = static_cast<u16>(maior);
+    if (maior < 8192) g_tam[maior] = static_cast<u16>(g_tam[maior] + n > 65535 ? 65535 : g_tam[maior] + n);
+    if (menor == maior_componente_) maior_componente_ = maior;
+}
+
+// Uma aresta fechou entre a e b: se um dos lados virou uma região fechada pequena, ganha
+// uma componente nova (uma caixa de paredes, por exemplo). Regiões grandes ficam como estão.
+void Navegacao::separar(int a, int b) {
+    if (!g_comp[a] || g_comp[a] != g_comp[b]) return;
+    const int LIMITE = 512;
+    int lados[2] = {a, b};
+    for (int s = 0; s < 2; s++) {
+        int n;
+        bool esgotou;
+        if (regiao(lados[s], lados[1 - s], LIMITE, &n, &esgotou)) return;  // ainda ligados
+        if (!esgotou) continue;                                            // grande demais: o outro lado
+        u16 nova = static_cast<u16>(++n_componentes_);
+        for (int k = 0; k < n; k++) g_comp[g_fila[k]] = nova;
+        if (nova < 8192) g_tam[nova] = static_cast<u16>(n);
+        return;
     }
 }
 
@@ -140,7 +205,7 @@ void Navegacao::restaurar_arestas() {
     if (memcmp(g_arestas, arestas_arquivo_, N * N) || memcmp(g_portas, portas_arquivo_, N * N)) {
         memcpy(g_arestas, arestas_arquivo_, N * N);
         memcpy(g_portas, portas_arquivo_, N * N);
-        comp_sujas_ = true;
+        rotular_componentes();  // partida nova: uma vez, no começo
     }
 }
 
@@ -157,9 +222,11 @@ void Navegacao::parede(int tipo, int cx, int cy, int cz, bool existe, bool porta
     bool fecha = existe && !porta;
     u8 a1 = fecha ? (g_arestas[j * N + i] | m1) : (g_arestas[j * N + i] & ~m1);
     u8 a2 = fecha ? (g_arestas[j2 * N + i2] | m2) : (g_arestas[j2 * N + i2] & ~m2);
-    if (!fecha && (g_arestas[j * N + i] & m1)) comp_sujas_ = true;  // abriu: pode juntar componentes
+    bool abriu = !fecha && (g_arestas[j * N + i] & m1), fechou = fecha && !(g_arestas[j * N + i] & m1);
     g_arestas[j * N + i] = a1;
     g_arestas[j2 * N + i2] = a2;
+    if (abriu) juntar(j * N + i, j2 * N + i2);
+    if (fechou) separar(j * N + i, j2 * N + i2);
     bool p = existe && porta;
     g_portas[j * N + i] = p ? (g_portas[j * N + i] | m1) : (g_portas[j * N + i] & ~m1);
     g_portas[j2 * N + i2] = p ? (g_portas[j2 * N + i2] | m2) : (g_portas[j2 * N + i2] & ~m2);
